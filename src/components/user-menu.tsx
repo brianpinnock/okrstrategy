@@ -18,6 +18,9 @@ export async function UserMenu() {
         <Link href="/dashboard" className="hover:underline">
           Dashboard
         </Link>
+        <Link href="/strategy" className="hover:underline">
+          Strategy
+        </Link>
         <Link href="/candidates" className="hover:underline">
           Candidates
         </Link>

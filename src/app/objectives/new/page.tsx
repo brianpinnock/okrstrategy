@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ObjectiveForm } from "@/components/objective-form";
+import { currentYear } from "@/lib/cascade";
 import { grokEnabled } from "@/lib/grok";
+import { annualGoalOptions } from "@/lib/okr";
 import { currentPeriod } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Add candidate" };
 
-export default function NewObjectivePage() {
+export default function NewObjectivePage({ searchParams }: PageProps<"/objectives/new">) {
   return (
     <Card className="mx-auto w-full max-w-3xl">
       <CardHeader>
@@ -19,14 +21,29 @@ export default function NewObjectivePage() {
       </CardHeader>
       <CardContent>
         <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-          <SignedInForm />
+          <SignedInForm searchParams={searchParams} />
         </Suspense>
       </CardContent>
     </Card>
   );
 }
 
-async function SignedInForm() {
-  await requireUser();
-  return <ObjectiveForm defaultPeriod={currentPeriod()} grokEnabled={grokEnabled()} />;
+async function SignedInForm({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [user, params] = await Promise.all([requireUser(), searchParams]);
+  const annualGoals = await annualGoalOptions(user.id);
+  const parent = typeof params.parent === "string" ? params.parent : undefined;
+  return (
+    <ObjectiveForm
+      defaultPeriod={currentPeriod()}
+      defaultYear={currentYear()}
+      defaultLevel={params.level === "annual" ? "annual" : "quarterly"}
+      defaultParentId={annualGoals.some((g) => g.id === parent) ? parent : undefined}
+      annualGoals={annualGoals}
+      grokEnabled={grokEnabled()}
+    />
+  );
 }

@@ -91,7 +91,16 @@ export const objective = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     description: text("description"),
-    /** Planning period, e.g. "2027-Q1". For a candidate, the quarter it is proposed for. */
+    /** Where it sits in the cascade: a goal for the year, or an objective for a quarter. */
+    level: text("level", { enum: ["annual", "quarterly"] }).notNull().default("quarterly"),
+    /** The annual goal a quarterly objective supports. Empty means it links to nothing above it. */
+    parentId: text("parent_id").references((): AnySQLiteColumn => objective.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * Planning period: "2027" for an annual goal, "2027-Q1" for a quarterly objective.
+     * For a candidate, the period it is proposed for.
+     */
     period: text("period").notNull(),
     /**
      * Where the goal is in its life: a scored candidate, an active objective,
@@ -126,6 +135,40 @@ export const objective = sqliteTable(
       .on(t.ownerId, t.period)
       .where(sql`${t.isTopPriority} = 1`),
   ],
+);
+
+/**
+ * The top of the cascade: why the organisation exists and where it is going.
+ * One per owner for now; it will move to a workspace when teams arrive.
+ */
+export const identity = sqliteTable("identity", {
+  ownerId: text("owner_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Why we exist, beyond making money. */
+  purpose: text("purpose"),
+  /** A bold goal 10 to 25 years out. */
+  longTermGoal: text("long_term_goal"),
+  longTermYear: integer("long_term_year"),
+  /** What it will look and feel like when the long-term goal is reached. */
+  vividDescription: text("vivid_description"),
+  ...timestamps,
+});
+
+/** Core values, each with the behaviours that show it in practice. */
+export const coreValue = sqliteTable(
+  "core_value",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    behaviours: text("behaviours"),
+    position: integer("position").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("core_value_owner_id_idx").on(t.ownerId)],
 );
 
 /**
@@ -193,6 +236,12 @@ export const objectiveRelations = relations(objective, ({ many, one }) => ({
   owner: one(user, { fields: [objective.ownerId], references: [user.id] }),
   keyResults: many(keyResult),
   overrides: many(focusOverride),
+  parent: one(objective, {
+    fields: [objective.parentId],
+    references: [objective.id],
+    relationName: "cascade",
+  }),
+  children: many(objective, { relationName: "cascade" }),
 }));
 
 export const focusOverrideRelations = relations(focusOverride, ({ one }) => ({

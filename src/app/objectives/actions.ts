@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT } from "@/lib/focus";
 import { draftOkr, grokEnabled, type OkrDraft } from "@/lib/grok";
 import * as okr from "@/lib/okr";
@@ -56,7 +57,7 @@ function invalid(error: z.ZodError, formData: FormData): FormState {
 
 /** Refreshes every page that lists goals, plus the goal's own page. */
 function refresh(objectiveId?: string) {
-  for (const path of ["/dashboard", "/candidates", "/not-doing"]) revalidatePath(path);
+  for (const path of ["/dashboard", "/candidates", "/not-doing", "/strategy"]) revalidatePath(path);
   if (objectiveId) revalidatePath(`/objectives/${objectiveId}`);
 }
 
@@ -69,21 +70,29 @@ const score = (label: string) =>
 
 const reason = (message: string) => z.string().trim().min(3, message).max(1000);
 
-const period = z
-  .string()
-  .trim()
-  .regex(/^\d{4}-Q[1-4]$/, "Use the format 2027-Q1");
-
 /* ---------- Candidates and objectives ---------- */
 
-const candidateSchema = z.object({
-  title: z.string().trim().min(3, "Give the objective a title").max(200),
-  description: optionalText,
-  period,
-  impact: score("impact"),
-  confidence: score("confidence"),
-  effort: score("effort"),
-});
+/** A year ("2027") for an annual goal, or a quarter ("2027-Q1") for a quarterly objective. */
+const anyPeriod = z
+  .string()
+  .trim()
+  .regex(/^\d{4}(-Q[1-4])?$/, "Use a year like 2027 or a quarter like 2027-Q1");
+
+const candidateSchema = z
+  .object({
+    title: z.string().trim().min(3, "Give the objective a title").max(200),
+    description: optionalText,
+    level: z.enum(["annual", "quarterly"]).default("quarterly"),
+    parentId: maybeText,
+    period: anyPeriod,
+    impact: score("impact"),
+    confidence: score("confidence"),
+    effort: score("effort"),
+  })
+  .refine((v) => periodMatchesLevel(v.level, v.period), {
+    message: "Use a year like 2027 for an annual goal, or a quarter like 2027-Q1",
+    path: ["period"],
+  });
 
 /** Key results sent with a new objective, as JSON in a hidden "keyResults" field. */
 const keyResultListSchema = z
@@ -125,6 +134,7 @@ export async function createCandidateAction(
   }
 
   const id = await okr.createCandidate(user.id, parsed.data, keyResults.data);
+  if (!id) return { error: "Pick an annual goal from the list", values: submittedValues(formData) };
   refresh();
   redirect(`/objectives/${id}`);
 }
@@ -156,7 +166,7 @@ export type ActivateState = FormState & {
 
 const activateSchema = z.object({
   objectiveId: z.string().min(1),
-  period,
+  period: anyPeriod,
   replaces: maybeText,
   addedReason: maybeText,
   overrideReason: maybeText,
@@ -229,6 +239,68 @@ export async function createNotDoingAction(
   await okr.createNotDoing(user.id, { ...parsed.data, period: currentPeriod() });
   refresh();
   return { savedAt: Date.now() };
+}
+
+export async function setParentAction(formData: FormData) {
+  const user = await signedInUser();
+  const id = String(formData.get("objectiveId") ?? "");
+  const parentId = String(formData.get("parentId") ?? "") || null;
+  await okr.setParent(user.id, id, parentId);
+  refresh(id);
+  if (parentId) revalidatePath(`/objectives/${parentId}`);
+  revalidatePath("/strategy");
+}
+
+/* ---------- Purpose, values and long-term goal ---------- */
+
+const identitySchema = z.object({
+  purpose: optionalText,
+  longTermGoal: optionalText,
+  longTermYear: z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? null : Number(v)))
+    .pipe(
+      z
+        .number({ error: "Use a year like 2040" })
+        .int("Use a year like 2040")
+        .min(2000, "Use a year like 2040")
+        .max(2200, "Use a year like 2040")
+        .nullable(),
+    ),
+  vividDescription: optionalText,
+});
+
+const valueListSchema = z
+  .array(
+    z.object({
+      name: z.string().trim().min(2, "Each value needs a name").max(80),
+      behaviours: z.string().trim().max(1000).transform((v) => (v === "" ? null : v)),
+    }),
+  )
+  .max(10, "Keep it to ten values or fewer");
+
+export async function saveIdentityAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await signedInUser();
+  const parsed = identitySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, formData);
+
+  let values;
+  try {
+    values = valueListSchema.safeParse(JSON.parse(String(formData.get("values") ?? "[]")));
+  } catch {
+    return { error: "Check the values", values: submittedValues(formData) };
+  }
+  if (!values.success) {
+    return { error: values.error.issues[0]?.message ?? "Check the values", values: submittedValues(formData) };
+  }
+
+  await okr.saveIdentity(user.id, parsed.data, values.data);
+  revalidatePath("/strategy");
+  redirect("/strategy");
 }
 
 export async function deleteObjectiveAction(formData: FormData) {
@@ -317,7 +389,7 @@ const allowDraft = createRateLimiter(10, 60 * 60 * 1000);
 
 const draftRequestSchema = z.object({
   goal: z.string().trim().min(5, "Describe your goal in a few words").max(500, "Keep the goal under 500 characters"),
-  period: z.string().trim().regex(/^\d{4}-Q[1-4]$/, "Set the quarter first, e.g. 2027-Q1"),
+  period: z.string().trim().regex(/^\d{4}(-Q[1-4])?$/, "Set the period first, e.g. 2027 or 2027-Q1"),
 });
 
 export async function draftObjectiveAction(goal: string, period: string): Promise<DraftResult> {

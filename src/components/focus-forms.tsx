@@ -32,10 +32,13 @@ function FormError({ message }: { message?: string }) {
 export function ActivateForm({
   objectiveId,
   defaultPeriod,
+  periodLabel,
   initial,
 }: {
   objectiveId: string;
   defaultPeriod: string;
+  /** "Quarter" or "Year", to match the level. */
+  periodLabel: string;
   initial: ActivateState;
 }) {
   const [state, action, pending] = useActionState(activateAction, initial);
@@ -51,7 +54,7 @@ export function ActivateForm({
       <input type="hidden" name="objectiveId" value={objectiveId} />
       <Field
         name="period"
-        label="Quarter"
+        label={periodLabel}
         defaultValue={state.values?.period ?? defaultPeriod}
         errors={state.fieldErrors?.period}
         className="max-w-40"
@@ -62,7 +65,7 @@ export function ActivateForm({
         <fieldset className="grid gap-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">
           <legend className="px-1 text-sm font-medium">What does this replace?</legend>
           <p className="text-sm text-muted-foreground">
-            The quarter is under way. Adding something new usually means something else stops.
+            The {periodLabel.toLowerCase()} is under way. Adding something new usually means something else stops.
             Pick the objective this replaces and it moves to your Not doing list.
           </p>
           {ask.map((o) => (
@@ -105,7 +108,7 @@ export function ActivateForm({
       {askOverride && (
         <div className="grid gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">
           <Label htmlFor="overrideReason">
-            This makes {askOverride.count} active objectives this quarter. The limit is{" "}
+            This makes {askOverride.count} active {periodLabel === "Year" ? "annual goals this year" : "objectives this quarter"}. The limit is{" "}
             {askOverride.limit}. Why go over it?
             {ask && ask.length > 0 && " (Not needed if it replaces something.)"}
           </Label>

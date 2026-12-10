@@ -15,6 +15,7 @@ import { activeInPeriod, annualGoalOptions, getObjective, strategyChoiceOptions 
 import { type ElementKind, elementKinds } from "@/lib/strategy";
 import { levelLabel } from "@/lib/cascade";
 import { confidenceSignal, kindHint, worstSignal } from "@/lib/confidence";
+import { bandLabel, gradeBand } from "@/lib/review";
 import { ConfidenceAlert, ConfidenceSparkline, KindBadge } from "@/components/confidence";
 import { keyResultProgress, objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
@@ -193,6 +194,31 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
             Make it {objective.kind === "stretch" ? "must-hit" : "a stretch"}
           </Button>
         </form>
+      )}
+
+      {objective.status === "closed" && (
+        <section className="grid gap-2 rounded-xl border bg-background p-5">
+          <h2 className="font-medium">
+            Closed with a grade of {objective.finalScore?.toFixed(1) ?? "–"}
+            {objective.finalScore !== null && (
+              <span className="text-sm font-normal text-muted-foreground"> · {bandLabel[gradeBand(objective.finalScore)]}</span>
+            )}
+          </h2>
+          {objective.reviewWhatHappened && <p className="text-sm">{objective.reviewWhatHappened}</p>}
+          {objective.reviewWhy && <p className="text-sm text-muted-foreground">Why: {objective.reviewWhy}</p>}
+          {objective.reviewNextTime && (
+            <p className="text-sm text-muted-foreground">Next time: {objective.reviewNextTime}</p>
+          )}
+        </section>
+      )}
+
+      {isActive && (
+        <Link
+          href={`/review?period=${objective.period}#${objective.id}`}
+          className={buttonVariants({ variant: "ghost", size: "sm", className: "justify-self-start" })}
+        >
+          Grade and close at the end of {objective.period}
+        </Link>
       )}
 
       {isActive && !objective.isTopPriority && (

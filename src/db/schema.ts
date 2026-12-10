@@ -135,6 +135,13 @@ export const objective = sqliteTable(
     ),
     /** Why it was added mid-quarter without replacing anything. */
     addedReason: text("added_reason"),
+    /** End-of-period grade, 0.0 to 1.0. */
+    finalScore: real("final_score"),
+    closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+    /** The closing review: what happened, why, and what to do differently next time. */
+    reviewWhatHappened: text("review_what_happened"),
+    reviewWhy: text("review_why"),
+    reviewNextTime: text("review_next_time"),
     ...timestamps,
   },
   (t) => [

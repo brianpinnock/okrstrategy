@@ -43,5 +43,10 @@
     "vitest": "^5.1.2"
   },
   "description": "Open-source OKR and KPI platform: strategy and execution in one place",
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
+  }
 }

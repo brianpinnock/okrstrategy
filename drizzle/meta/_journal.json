@@ -22,6 +22,13 @@
       "when": 1796933543892,
       "tag": "0002_cascade",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796935261468,
+      "tag": "0003_strategy_core",
+      "breakpoints": true
     }
   ]
 }

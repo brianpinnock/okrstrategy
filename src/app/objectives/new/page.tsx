@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ObjectiveForm } from "@/components/objective-form";
 import { currentYear } from "@/lib/cascade";
 import { grokEnabled } from "@/lib/grok";
-import { annualGoalOptions } from "@/lib/okr";
+import { annualGoalOptions, strategyChoiceOptions } from "@/lib/okr";
+import { elementKinds } from "@/lib/strategy";
 import { currentPeriod } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
 
@@ -34,7 +35,10 @@ async function SignedInForm({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [user, params] = await Promise.all([requireUser(), searchParams]);
-  const annualGoals = await annualGoalOptions(user.id);
+  const [annualGoals, choices] = await Promise.all([
+    annualGoalOptions(user.id),
+    strategyChoiceOptions(user.id),
+  ]);
   const parent = typeof params.parent === "string" ? params.parent : undefined;
   return (
     <ObjectiveForm
@@ -43,6 +47,7 @@ async function SignedInForm({
       defaultLevel={params.level === "annual" ? "annual" : "quarterly"}
       defaultParentId={annualGoals.some((g) => g.id === parent) ? parent : undefined}
       annualGoals={annualGoals}
+      choices={choices.map((c) => ({ id: c.id, label: `${elementKinds[c.kind].singular} · ${c.text}` }))}
       grokEnabled={grokEnabled()}
     />
   );

@@ -93,6 +93,10 @@ export const objective = sqliteTable(
     description: text("description"),
     /** Where it sits in the cascade: a goal for the year, or an objective for a quarter. */
     level: text("level", { enum: ["annual", "quarterly"] }).notNull().default("quarterly"),
+    /** The strategic choice an annual goal serves. */
+    choiceId: text("choice_id").references((): AnySQLiteColumn => strategyElement.id, {
+      onDelete: "set null",
+    }),
     /** The annual goal a quarterly objective supports. Empty means it links to nothing above it. */
     parentId: text("parent_id").references((): AnySQLiteColumn => objective.id, {
       onDelete: "set null",
@@ -172,6 +176,57 @@ export const coreValue = sqliteTable(
 );
 
 /**
+ * The single-value parts of the strategy: Rumelt's diagnosis and guiding
+ * policy, the winning aspiration, and the economic engine.
+ */
+export const strategy = sqliteTable("strategy", {
+  ownerId: text("owner_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** What is going on: the challenge the strategy has to deal with. */
+  diagnosis: text("diagnosis"),
+  /** The single most important part of the challenge that can be tackled now. */
+  crux: text("crux"),
+  /** The overall approach to the challenge, including what it rules out. */
+  guidingPolicy: text("guiding_policy"),
+  /** What winning looks like. */
+  aspiration: text("aspiration"),
+  /** The one denominator that best drives the economics, as in "profit per ___". */
+  economicEngine: text("economic_engine"),
+  economicEngineWhy: text("economic_engine_why"),
+  ...timestamps,
+});
+
+/** Kinds of strategy element that come as lists. */
+export const strategyElementKinds = [
+  "coherent_action",
+  "where_to_play",
+  "how_to_win",
+  "capability",
+  "management_system",
+  "momentum_step",
+] as const;
+
+/**
+ * The list parts of the strategy: coherent actions, the strategic choices,
+ * and the steps of the momentum loop. Annual goals link to one of these.
+ */
+export const strategyElement = sqliteTable(
+  "strategy_element",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: strategyElementKinds }).notNull(),
+    text: text("text").notNull(),
+    position: integer("position").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("strategy_element_owner_kind_idx").on(t.ownerId, t.kind)],
+);
+
+/**
  * A recorded decision to go over a focus limit: more active objectives in a
  * quarter, or more key results on one objective, than the limit allows.
  */
@@ -242,6 +297,14 @@ export const objectiveRelations = relations(objective, ({ many, one }) => ({
     relationName: "cascade",
   }),
   children: many(objective, { relationName: "cascade" }),
+  choice: one(strategyElement, {
+    fields: [objective.choiceId],
+    references: [strategyElement.id],
+  }),
+}));
+
+export const strategyElementRelations = relations(strategyElement, ({ many }) => ({
+  goals: many(objective),
 }));
 
 export const focusOverrideRelations = relations(focusOverride, ({ one }) => ({

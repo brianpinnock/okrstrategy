@@ -11,13 +11,15 @@ import { ActivateForm, ParkForm, ScoresForm } from "@/components/focus-forms";
 import { KeyResultForm } from "@/components/key-result-form";
 import { ProgressBar } from "@/components/progress-bar";
 import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT, activationCheck, candidateScore } from "@/lib/focus";
-import { activeInPeriod, annualGoalOptions, getObjective } from "@/lib/okr";
+import { activeInPeriod, annualGoalOptions, getObjective, strategyChoiceOptions } from "@/lib/okr";
+import { type ElementKind, elementKinds } from "@/lib/strategy";
 import { levelLabel } from "@/lib/cascade";
 import { keyResultProgress, objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
 import {
   deleteObjectiveAction,
   reconsiderAction,
+  setChoiceAction,
   setParentAction,
   setTopPriorityAction,
   type ActivateState,
@@ -59,8 +61,10 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
   if (!objective) notFound();
 
   const isActive = objective.status === "active";
-  const annualGoals =
-    objective.level === "quarterly" ? await annualGoalOptions(user.id) : [];
+  const [annualGoals, choices] = await Promise.all([
+    objective.level === "quarterly" ? annualGoalOptions(user.id) : [],
+    objective.level === "annual" ? strategyChoiceOptions(user.id) : [],
+  ]);
   const score = candidateScore(objective);
 
   // Ask the activation questions we already know about up front.
@@ -129,6 +133,15 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
           parent={objective.parent}
           options={annualGoals}
           warn={objective.status === "active"}
+        />
+      )}
+
+      {objective.level === "annual" && objective.status !== "closed" && (
+        <ChoiceLink
+          objectiveId={objective.id}
+          choice={objective.choice}
+          options={choices}
+          warn={objective.status === "active" && choices.length > 0}
         />
       )}
 
@@ -345,6 +358,69 @@ function CascadeLink({
         {options.length === 0 && (
           <Link href="/objectives/new?level=annual" className="text-sm underline">
             Add an annual goal first
+          </Link>
+        )}
+      </form>
+    </section>
+  );
+}
+
+/** Shows which strategic choice an annual goal serves, with a way to change it. */
+function ChoiceLink({
+  objectiveId,
+  choice,
+  options,
+  warn,
+}: {
+  objectiveId: string;
+  choice: { id: string; kind: ElementKind; text: string } | null;
+  options: { id: string; kind: ElementKind; text: string }[];
+  warn: boolean;
+}) {
+  const orphan = !choice;
+  return (
+    <section
+      className={
+        orphan && warn
+          ? "grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40"
+          : "grid gap-3 rounded-xl border bg-background p-4"
+      }
+    >
+      {choice ? (
+        <p className="text-sm">
+          <span className="text-muted-foreground">Serves {elementKinds[choice.kind].singular.toLowerCase()}: </span>
+          <span className="font-medium">{choice.text}</span>
+        </p>
+      ) : (
+        <p className="flex items-center gap-2 text-sm font-medium">
+          {warn && <TriangleAlert className="size-4 text-amber-600" />}
+          Which strategic choice does this goal serve?
+        </p>
+      )}
+      <form action={setChoiceAction} className="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="objectiveId" value={objectiveId} />
+        <label htmlFor="choiceId" className="sr-only">
+          Strategic choice
+        </label>
+        <select
+          id="choiceId"
+          name="choiceId"
+          defaultValue={choice?.id ?? ""}
+          className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+        >
+          <option value="">None</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {elementKinds[o.kind].singular} · {o.text}
+            </option>
+          ))}
+        </select>
+        <Button type="submit" variant="outline" size="sm">
+          {choice ? "Change" : "Link"}
+        </Button>
+        {options.length === 0 && (
+          <Link href="/strategy/core" className="text-sm underline">
+            Write your strategic choices first
           </Link>
         )}
       </form>

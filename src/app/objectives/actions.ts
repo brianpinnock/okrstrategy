@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT } from "@/lib/focus";
+import { type ElementKind, elementKinds } from "@/lib/strategy";
 import { draftOkr, grokEnabled, type OkrDraft } from "@/lib/grok";
 import * as okr from "@/lib/okr";
 import { createRateLimiter } from "@/lib/rate-limit";
@@ -84,6 +85,7 @@ const candidateSchema = z
     description: optionalText,
     level: z.enum(["annual", "quarterly"]).default("quarterly"),
     parentId: maybeText,
+    choiceId: maybeText,
     period: anyPeriod,
     impact: score("impact"),
     confidence: score("confidence"),
@@ -134,7 +136,7 @@ export async function createCandidateAction(
   }
 
   const id = await okr.createCandidate(user.id, parsed.data, keyResults.data);
-  if (!id) return { error: "Pick an annual goal from the list", values: submittedValues(formData) };
+  if (!id) return { error: "Pick a goal or choice from the list", values: submittedValues(formData) };
   refresh();
   redirect(`/objectives/${id}`);
 }
@@ -249,6 +251,67 @@ export async function setParentAction(formData: FormData) {
   refresh(id);
   if (parentId) revalidatePath(`/objectives/${parentId}`);
   revalidatePath("/strategy");
+}
+
+export async function setChoiceAction(formData: FormData) {
+  const user = await signedInUser();
+  const id = String(formData.get("objectiveId") ?? "");
+  const choiceId = String(formData.get("choiceId") ?? "") || null;
+  await okr.setChoice(user.id, id, choiceId);
+  refresh(id);
+}
+
+/* ---------- Strategy core ---------- */
+
+const strategySchema = z.object({
+  diagnosis: optionalText,
+  crux: optionalText,
+  guidingPolicy: optionalText,
+  aspiration: optionalText,
+  economicEngine: optionalText.pipe(z.string().max(80, "Keep the denominator short").nullable()),
+  economicEngineWhy: optionalText,
+});
+
+/** One list of strategy elements. Blank rows are dropped rather than rejected. */
+const elementList = (kind: ElementKind) =>
+  z
+    .array(z.object({ id: z.string().optional(), text: z.string().trim().max(500) }))
+    .default([])
+    .transform((rows) => rows.filter((r) => r.text !== ""))
+    .refine((rows) => rows.length <= elementKinds[kind].max, {
+      message: `Keep ${elementKinds[kind].label.toLowerCase()} to ${elementKinds[kind].max} or fewer`,
+    });
+
+const elementListsSchema = z.object({
+  coherent_action: elementList("coherent_action"),
+  where_to_play: elementList("where_to_play"),
+  how_to_win: elementList("how_to_win"),
+  capability: elementList("capability"),
+  management_system: elementList("management_system"),
+  momentum_step: elementList("momentum_step"),
+});
+
+export async function saveStrategyAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await signedInUser();
+  const parsed = strategySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, formData);
+
+  let lists;
+  try {
+    lists = elementListsSchema.safeParse(JSON.parse(String(formData.get("lists") ?? "{}")));
+  } catch {
+    return { error: "Check the lists", values: submittedValues(formData) };
+  }
+  if (!lists.success) {
+    return { error: lists.error.issues[0]?.message ?? "Check the lists", values: submittedValues(formData) };
+  }
+
+  await okr.saveStrategy(user.id, parsed.data, lists.data);
+  refresh();
+  redirect("/strategy");
 }
 
 /* ---------- Purpose, values and long-term goal ---------- */

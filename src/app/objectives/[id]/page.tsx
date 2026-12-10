@@ -2,21 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Star } from "lucide-react";
+import { Star, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckInForm } from "@/components/check-in-form";
 import { ActivateForm, ParkForm, ScoresForm } from "@/components/focus-forms";
 import { KeyResultForm } from "@/components/key-result-form";
 import { ProgressBar } from "@/components/progress-bar";
 import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT, activationCheck, candidateScore } from "@/lib/focus";
-import { activeInPeriod, getObjective } from "@/lib/okr";
+import { activeInPeriod, annualGoalOptions, getObjective } from "@/lib/okr";
+import { levelLabel } from "@/lib/cascade";
 import { keyResultProgress, objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
 import {
   deleteObjectiveAction,
   reconsiderAction,
+  setParentAction,
   setTopPriorityAction,
   type ActivateState,
 } from "../actions";
@@ -57,6 +59,8 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
   if (!objective) notFound();
 
   const isActive = objective.status === "active";
+  const annualGoals =
+    objective.level === "quarterly" ? await annualGoalOptions(user.id) : [];
   const score = candidateScore(objective);
 
   // Ask the activation questions we already know about up front.
@@ -81,6 +85,7 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={isActive ? "default" : "outline"}>{statusLabel[objective.status]}</Badge>
+          <Badge variant="outline">{levelLabel[objective.level]}</Badge>
           <Badge variant="secondary">{objective.period}</Badge>
           {objective.isTopPriority && (
             <Badge className="bg-amber-500 text-white">
@@ -118,6 +123,42 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
         ))}
       </section>
 
+      {objective.level === "quarterly" && objective.status !== "closed" && (
+        <CascadeLink
+          objectiveId={objective.id}
+          parent={objective.parent}
+          options={annualGoals}
+          warn={objective.status === "active"}
+        />
+      )}
+
+      {objective.level === "annual" && (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-medium">Quarterly objectives supporting this goal</h2>
+          {objective.children.length === 0 ? (
+            <p className="text-sm text-muted-foreground">None yet.</p>
+          ) : (
+            <ul className="grid gap-1 text-sm">
+              {objective.children.map((c) => (
+                <li key={c.id} className="flex items-center gap-2">
+                  <Link href={`/objectives/${c.id}`} className="underline">
+                    {c.title}
+                  </Link>
+                  <Badge variant="secondary">{c.period}</Badge>
+                  {c.status === "candidate" && <Badge variant="outline">Candidate</Badge>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link
+            href={`/objectives/new?parent=${objective.id}`}
+            className={buttonVariants({ variant: "outline", size: "sm", className: "justify-self-start" })}
+          >
+            Add a quarterly objective for this goal
+          </Link>
+        </section>
+      )}
+
       {isActive && !objective.isTopPriority && (
         <form action={setTopPriorityAction}>
           <input type="hidden" name="objectiveId" value={objective.id} />
@@ -138,6 +179,7 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
               <ActivateForm
                 objectiveId={objective.id}
                 defaultPeriod={objective.period}
+                periodLabel={objective.level === "annual" ? "Year" : "Quarter"}
                 initial={activation}
               />
             </CardContent>
@@ -233,5 +275,79 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
         </Button>
       </form>
     </>
+  );
+}
+
+/**
+ * Shows which annual goal a quarterly objective supports, with a way to change it.
+ * Warns when an active objective links to nothing above it.
+ */
+function CascadeLink({
+  objectiveId,
+  parent,
+  options,
+  warn,
+}: {
+  objectiveId: string;
+  parent: { id: string; title: string; period: string; status: string } | null;
+  options: { id: string; title: string; period: string; status: string }[];
+  warn: boolean;
+}) {
+  const parked = parent?.status === "parked" || parent?.status === "closed";
+  const orphan = !parent || parked;
+  return (
+    <section
+      className={
+        orphan && warn
+          ? "grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40"
+          : "grid gap-3 rounded-xl border bg-background p-4"
+      }
+    >
+      {parent && !parked && (
+        <p className="text-sm">
+          <span className="text-muted-foreground">Supports </span>
+          <Link href={`/objectives/${parent.id}`} className="font-medium underline">
+            {parent.title}
+          </Link>
+          <span className="text-muted-foreground"> · {parent.period}</span>
+        </p>
+      )}
+      {orphan && (
+        <p className="flex items-center gap-2 text-sm font-medium">
+          {warn && <TriangleAlert className="size-4 text-amber-600" />}
+          {parked
+            ? `The annual goal it supported ("${parent!.title}") is no longer active.`
+            : "This links to nothing above it. Which annual goal does it support?"}
+        </p>
+      )}
+      <form action={setParentAction} className="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="objectiveId" value={objectiveId} />
+        <label htmlFor="parentId" className="sr-only">
+          Annual goal
+        </label>
+        <select
+          id="parentId"
+          name="parentId"
+          defaultValue={parked ? "" : (parent?.id ?? "")}
+          className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+        >
+          <option value="">None</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.period} · {o.title}
+              {o.status === "candidate" ? " (candidate)" : ""}
+            </option>
+          ))}
+        </select>
+        <Button type="submit" variant="outline" size="sm">
+          {parent && !parked ? "Change link" : "Link"}
+        </Button>
+        {options.length === 0 && (
+          <Link href="/objectives/new?level=annual" className="text-sm underline">
+            Add an annual goal first
+          </Link>
+        )}
+      </form>
+    </section>
   );
 }

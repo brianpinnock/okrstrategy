@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/field";
 import { ScoreFields } from "@/components/score-fields";
+import { type Level, levelLabel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT } from "@/lib/focus";
 import {
   createCandidateAction,
@@ -19,11 +20,21 @@ type KeyResultRow = { title: string; startValue: string; targetValue: string; un
 
 const emptyRow: KeyResultRow = { title: "", startValue: "0", targetValue: "", unit: "" };
 
+export type AnnualGoalOption = { id: string; title: string; period: string; status: string };
+
 export function ObjectiveForm({
   defaultPeriod,
+  defaultYear,
+  defaultLevel = "quarterly",
+  defaultParentId,
+  annualGoals,
   grokEnabled,
 }: {
   defaultPeriod: string;
+  defaultYear: string;
+  defaultLevel?: Level;
+  defaultParentId?: string;
+  annualGoals: AnnualGoalOption[];
   grokEnabled: boolean;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createCandidateAction, {});
@@ -31,7 +42,16 @@ export function ObjectiveForm({
   // Controlled fields, so a Grok draft can fill them and a failed save keeps them.
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [period, setPeriod] = useState(defaultPeriod);
+  const [level, setLevel] = useState<Level>(defaultLevel);
+  const [period, setPeriod] = useState(defaultLevel === "annual" ? defaultYear : defaultPeriod);
+  const [parentId, setParentId] = useState(defaultParentId ?? "");
+
+  function changeLevel(next: Level) {
+    setLevel(next);
+    // Swap the period to suit the level, unless the person has typed their own.
+    if (next === "annual" && period === defaultPeriod) setPeriod(defaultYear);
+    if (next === "quarterly" && period === defaultYear) setPeriod(defaultPeriod);
+  }
   const [keyResults, setKeyResults] = useState<KeyResultRow[]>([]);
 
   const [goal, setGoal] = useState("");
@@ -109,10 +129,31 @@ export function ObjectiveForm({
       )}
 
       <form action={action} className="grid gap-4">
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium">Level</legend>
+          <div className="flex flex-wrap gap-4 text-sm">
+            {(["quarterly", "annual"] as const).map((l) => (
+              <label key={l} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="level"
+                  value={l}
+                  checked={level === l}
+                  onChange={() => changeLevel(l)}
+                />
+                {levelLabel[l]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <Field
           name="title"
-          label="Objective"
-          placeholder="e.g. Become the go-to security partner for mid-size firms"
+          label={level === "annual" ? "Annual goal" : "Objective"}
+          placeholder={
+            level === "annual"
+              ? "e.g. Double recurring revenue from managed services"
+              : "e.g. Become the go-to security partner for mid-size firms"
+          }
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           errors={state.fieldErrors?.title}
@@ -127,10 +168,35 @@ export function ObjectiveForm({
           errors={state.fieldErrors?.description}
         />
         <ScoreFields errors={state.fieldErrors} values={state.values} />
+        {level === "quarterly" && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="parentId">Supports which annual goal?</Label>
+            <select
+              id="parentId"
+              name="parentId"
+              value={parentId}
+              onChange={(e) => setParentId(e.target.value)}
+              className="h-9 rounded-md border bg-transparent px-3 text-sm"
+            >
+              <option value="">None yet</option>
+              {annualGoals.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.period} · {g.title}
+                  {g.status === "candidate" ? " (candidate)" : ""}
+                </option>
+              ))}
+            </select>
+            {annualGoals.length === 0 && (
+              <span className="text-xs text-muted-foreground">
+                No annual goals yet. Add one so quarterly objectives have something to support.
+              </span>
+            )}
+          </div>
+        )}
         <Field
           name="period"
-          label="Proposed quarter"
-          placeholder="2027-Q1"
+          label={level === "annual" ? "Proposed year" : "Proposed quarter"}
+          placeholder={level === "annual" ? "2027" : "2027-Q1"}
           value={period}
           onChange={(e) => setPeriod(e.target.value)}
           errors={state.fieldErrors?.period}

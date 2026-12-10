@@ -1,7 +1,8 @@
 import "server-only";
-import { and, count, desc, eq, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { checkIn, focusOverride, keyResult, objective } from "@/db/schema";
+import { checkIn, coreValue, focusOverride, identity, keyResult, objective } from "@/db/schema";
+import { type Level, periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT, activationCheck, candidateScore } from "@/lib/focus";
 
 /**
@@ -45,8 +46,96 @@ export async function getObjective(userId: string, objectiveId: string) {
         },
       },
       overrides: { orderBy: [focusOverride.createdAt] },
+      parent: { columns: { id: true, title: true, period: true, status: true } },
+      children: {
+        where: ne(objective.status, "parked"),
+        columns: { id: true, title: true, period: true, status: true },
+        orderBy: [objective.period],
+      },
     },
   });
+}
+
+/* ---------- Cascade ---------- */
+
+export async function getIdentity(userId: string) {
+  const [row, values] = await Promise.all([
+    db.query.identity.findFirst({ where: eq(identity.ownerId, userId) }),
+    db.query.coreValue.findMany({
+      where: eq(coreValue.ownerId, userId),
+      orderBy: [asc(coreValue.position)],
+    }),
+  ]);
+  return { identity: row ?? null, values };
+}
+
+export type IdentityInput = {
+  purpose: string | null;
+  longTermGoal: string | null;
+  longTermYear: number | null;
+  vividDescription: string | null;
+};
+
+/** Saves purpose, long-term goal and values. Values are replaced as a set, in the order given. */
+export async function saveIdentity(
+  userId: string,
+  data: IdentityInput,
+  values: { name: string; behaviours: string | null }[],
+) {
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(identity)
+      .values({ ownerId: userId, ...data })
+      .onConflictDoUpdate({ target: identity.ownerId, set: { ...data, updatedAt: new Date() } });
+    await tx.delete(coreValue).where(eq(coreValue.ownerId, userId));
+    if (values.length > 0) {
+      await tx
+        .insert(coreValue)
+        .values(values.map((v, position) => ({ ownerId: userId, ...v, position })));
+    }
+  });
+}
+
+/** Active annual goals and quarterly objectives, for drawing the cascade. */
+export async function listCascadeGoals(userId: string) {
+  return db.query.objective.findMany({
+    where: and(eq(objective.ownerId, userId), eq(objective.status, "active")),
+    orderBy: [desc(objective.isTopPriority), objective.createdAt],
+    with: { keyResults: true },
+  });
+}
+
+/** Annual goals an objective can link up to: active ones, and candidates still being weighed. */
+export async function annualGoalOptions(userId: string) {
+  return db.query.objective.findMany({
+    where: and(
+      eq(objective.ownerId, userId),
+      eq(objective.level, "annual"),
+      inArray(objective.status, ["active", "candidate"]),
+    ),
+    columns: { id: true, title: true, period: true, status: true },
+    orderBy: [desc(objective.period), objective.createdAt],
+  });
+}
+
+/** Checks that a parent is one of the owner's annual goals. */
+async function validParent(userId: string, parentId: string | null) {
+  if (!parentId) return true;
+  const parent = await db.query.objective.findFirst({
+    where: owned(userId, parentId),
+    columns: { level: true },
+  });
+  return parent?.level === "annual";
+}
+
+/** Links a quarterly objective to the annual goal it supports, or unlinks it. */
+export async function setParent(userId: string, objectiveId: string, parentId: string | null) {
+  if (parentId === objectiveId || !(await validParent(userId, parentId))) return false;
+  await db
+    .update(objective)
+    .set({ parentId })
+    .where(and(owned(userId, objectiveId), eq(objective.level, "quarterly")));
+  return true;
 }
 
 /** Active objectives in one quarter, for the limit and the "What does this replace?" question. */
@@ -79,6 +168,8 @@ export async function createCandidate(
   data: {
     title: string;
     description: string | null;
+    level: Level;
+    parentId: string | null;
     period: string;
     impact: number;
     confidence: number;
@@ -86,6 +177,8 @@ export async function createCandidate(
   },
   keyResults: NewKeyResult[] = [],
 ) {
+  if (data.level === "annual") data = { ...data, parentId: null };
+  if (!(await validParent(userId, data.parentId))) return null;
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(objective)
@@ -153,12 +246,30 @@ export async function activateCandidate(
 ): Promise<ActivationResult> {
   const candidate = await db.query.objective.findFirst({
     where: owned(userId, objectiveId),
-    columns: { id: true, status: true, title: true, impact: true, confidence: true, effort: true },
+    columns: {
+      id: true,
+      status: true,
+      title: true,
+      level: true,
+      impact: true,
+      confidence: true,
+      effort: true,
+    },
   });
   if (!candidate) return { ok: false, error: "Candidate not found" };
   if (candidate.status !== "candidate") return { ok: false, error: "Only candidates can be activated" };
   if (candidateScore(candidate) === null) {
     return { ok: false, error: "Score it for impact, confidence and effort first" };
+  }
+
+  if (!periodMatchesLevel(candidate.level, input.period)) {
+    return {
+      ok: false,
+      error:
+        candidate.level === "annual"
+          ? "An annual goal needs a year, e.g. 2027"
+          : "A quarterly objective needs a quarter, e.g. 2027-Q1",
+    };
   }
 
   const running = await activeInPeriod(userId, input.period);

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Star } from "lucide-react";
+import { Star, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
+import { currentYear } from "@/lib/cascade";
 import { OBJECTIVE_LIMIT } from "@/lib/focus";
 import { countByStatus, listObjectives } from "@/lib/okr";
 import { currentPeriod, objectiveProgress } from "@/lib/progress";
@@ -73,8 +74,13 @@ async function Focus() {
     countByStatus(user.id),
   ]);
   const period = currentPeriod();
-  const thisQuarter = active.filter((o) => o.period === period);
-  const otherQuarters = active.filter((o) => o.period !== period);
+  const year = currentYear();
+  const quarterly = active.filter((o) => o.level === "quarterly");
+  const thisYear = active.filter((o) => o.level === "annual" && o.period === year);
+  const thisQuarter = quarterly.filter((o) => o.period === period);
+  const otherQuarters = quarterly.filter((o) => o.period !== period);
+  const annualIds = new Set(active.filter((o) => o.level === "annual").map((o) => o.id));
+  const unlinked = quarterly.filter((o) => !o.parentId || !annualIds.has(o.parentId));
   const top = thisQuarter.find((o) => o.isTopPriority);
   const rest = thisQuarter.filter((o) => o !== top);
   const over = thisQuarter.length > OBJECTIVE_LIMIT;
@@ -102,6 +108,50 @@ async function Focus() {
             </p>
           </div>
         )
+      )}
+
+      <section className="grid gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-medium">Goals for {year}</h2>
+          <Link href="/strategy" className="text-sm underline">
+            See the whole cascade
+          </Link>
+        </div>
+        {thisYear.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No annual goals for {year} yet.{" "}
+            <Link href="/objectives/new?level=annual" className="underline">
+              Add one
+            </Link>{" "}
+            so each quarter has something to build towards.
+          </p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {thisYear.map((g) => (
+              <li key={g.id}>
+                <Link
+                  href={`/objectives/${g.id}`}
+                  className="flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-sm hover:border-foreground/30"
+                >
+                  {g.isTopPriority && <Star className="size-3.5 text-amber-500" aria-label="Top priority" />}
+                  {g.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {unlinked.length > 0 && (
+        <p role="status" className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+          <TriangleAlert className="size-4" />
+          {unlinked.length === 1
+            ? "1 active objective links to no annual goal."
+            : `${unlinked.length} active objectives link to no annual goal.`}{" "}
+          <Link href="/strategy" className="underline">
+            Fix it on the Strategy page
+          </Link>
+        </p>
       )}
 
       <section className="grid gap-3">

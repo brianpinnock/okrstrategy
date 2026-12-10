@@ -60,7 +60,7 @@ const responseSchema = {
 };
 
 const SYSTEM_PROMPT = `You help teams write OKRs (Objectives and Key Results).
-Turn the user's goal into one objective for the given quarter, with 2 to 4 key results.
+Turn the user's goal into one objective for the given period (a quarter such as 2027-Q1, or a whole year such as 2027), with 2 to 4 key results.
 Rules:
 - The objective is qualitative, ambitious and short (under 12 words).
 - Each key result is a measurable outcome, not an activity or task.
@@ -83,7 +83,7 @@ export async function draftOkr(goal: string, period: string): Promise<OkrDraft> 
       temperature: 0.4,
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: `Quarter: ${period}\nGoal: ${goal}` },
+        { role: "user", content: `Period: ${period}\nGoal: ${goal}` },
       ],
       response_format: {
         type: "json_schema",

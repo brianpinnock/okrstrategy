@@ -36,20 +36,23 @@ export function rankCandidates<T extends Scores>(candidates: T[]): T[] {
   );
 }
 
-/** First day of a period code such as "2027-Q1". */
+/** First day of a period code: a year such as "2027" or a quarter such as "2027-Q1". */
 export function periodStart(period: string): Date {
-  const match = /^(\d{4})-Q([1-4])$/.exec(period);
-  if (!match) throw new Error(`Not a period code: ${period}`);
-  return new Date(Number(match[1]), (Number(match[2]) - 1) * 3, 1);
+  const year = /^(\d{4})$/.exec(period);
+  if (year) return new Date(Number(year[1]), 0, 1);
+  const quarter = /^(\d{4})-Q([1-4])$/.exec(period);
+  if (!quarter) throw new Error(`Not a period code: ${period}`);
+  return new Date(Number(quarter[1]), (Number(quarter[2]) - 1) * 3, 1);
 }
 
 /** First day after a period ends. */
 export function periodEnd(period: string): Date {
   const start = periodStart(period);
-  return new Date(start.getFullYear(), start.getMonth() + 3, 1);
+  const months = /^\d{4}$/.test(period) ? 12 : 3;
+  return new Date(start.getFullYear(), start.getMonth() + months, 1);
 }
 
-/** True once a quarter is under way, past its planning window and not yet over. */
+/** True once a period is under way, past its planning window and not yet over. */
 export function isMidPeriod(period: string, now = new Date()): boolean {
   const planningEnds = periodStart(period);
   planningEnds.setDate(planningEnds.getDate() + PLANNING_DAYS);

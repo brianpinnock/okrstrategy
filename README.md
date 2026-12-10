@@ -16,9 +16,48 @@
 
 TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Tailwind CSS · shadcn/ui · Docker
 
+## What works today
+
+- Create an account and sign in (email and password).
+- Create objectives for a quarter.
+- Add measurable key results with a start, target and unit. Targets can go up or down.
+- Check in on a key result with the new value, a confidence score from 1 to 10 and a note.
+- Progress is calculated for every key result and objective.
+
 ## Getting started
 
-Setup instructions will be added with the first release.
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```bash
+git clone https://github.com/brianpinnock/okrstrategy.git
+cd okrstrategy
+npm install
+npm run setup   # creates .env.local and the local database
+npm run dev
+```
+
+Then open http://localhost:3000 and create an account.
+
+Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET` in `.env.local` to a long random value (`openssl rand -base64 32`).
+
+## Useful commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the app in development mode |
+| `npm test` | Run the unit tests |
+| `npm run lint` | Check code style |
+| `npm run typecheck` | Check types |
+| `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
+| `npm run db:migrate` | Apply migrations to the database |
+
+## Roadmap
+
+- [x] Objectives, key results and check-ins
+- [ ] KPIs with targets, owners and trend charts
+- [ ] Teams, shared objectives and alignment
+- [ ] AI assist with Grok: draft OKRs from a goal, summarise KPI trends
+- [ ] PostgreSQL support and a Docker image for self-hosting
 
 ## Contributing
 

@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ObjectiveForm } from "@/components/objective-form";
+import { currentPeriod } from "@/lib/progress";
+import { requireUser } from "@/lib/session";
+
+export const metadata: Metadata = { title: "New objective" };
+
+export default function NewObjectivePage() {
+  return (
+    <Card className="mx-auto w-full max-w-xl">
+      <CardHeader>
+        <CardTitle>New objective</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
+          <SignedInForm />
+        </Suspense>
+      </CardContent>
+    </Card>
+  );
+}
+
+async function SignedInForm() {
+  await requireUser();
+  return <ObjectiveForm defaultPeriod={currentPeriod()} />;
+}

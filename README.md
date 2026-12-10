@@ -26,6 +26,8 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 - **Strategy cascade:** purpose and core values → long-term goal → annual goals → quarterly objectives. Each quarterly objective links to the annual goal it supports, and anything active that links to nothing above it is flagged on the dashboard and the Strategy page.
 - **Strategy core:** the diagnosis of your challenge, its crux, a guiding policy and coherent actions (after Rumelt); a winning aspiration, where to play, how to win, capabilities and management systems (after Lafley and Martin); and an economic engine and momentum loop (after Collins). Annual goals link to the choice they serve, and choices with no goals behind them are flagged.
 - **This week:** a Monday plan of up to five actions, each linked to the key result it moves, ticked off through the week; actions can be moved on to next week (and show how often they were). Key results without a check-in since Monday are listed, and a Friday review records wins and lessons (after Wodtke, *Radical Focus*).
+- **Must-hit or stretch:** mark each objective as must-hit (expected to reach 100%) or stretch (about 70% is success), after Google's committed and aspirational OKRs.
+- **Confidence trends:** each key result shows a sparkline of its recent confidence scores. A drop of two or more points, or a score of 4 or below, raises an alert on the key result, its objective and the dashboard.
 - **Not doing:** a list of what you have chosen not to do, each with its reason. Anything on it can be reconsidered as a candidate.
 - Add measurable key results with a start, target and unit. Targets can go up or down.
 - Check in on a key result with the new value, a confidence score from 1 to 10 and a note.

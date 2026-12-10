@@ -14,12 +14,15 @@ import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT, activationCheck, candidateScore } fr
 import { activeInPeriod, annualGoalOptions, getObjective, strategyChoiceOptions } from "@/lib/okr";
 import { type ElementKind, elementKinds } from "@/lib/strategy";
 import { levelLabel } from "@/lib/cascade";
+import { confidenceSignal, kindHint, worstSignal } from "@/lib/confidence";
+import { ConfidenceAlert, ConfidenceSparkline, KindBadge } from "@/components/confidence";
 import { keyResultProgress, objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
 import {
   deleteObjectiveAction,
   reconsiderAction,
   setChoiceAction,
+  setKindAction,
   setParentAction,
   setTopPriorityAction,
   type ActivateState,
@@ -61,6 +64,13 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
   if (!objective) notFound();
 
   const isActive = objective.status === "active";
+  const krSignals = new Map(
+    objective.keyResults.map((kr) => [
+      kr.id,
+      confidenceSignal([...kr.checkIns].reverse().map((c) => c.confidence)),
+    ]),
+  );
+  const objectiveSignal = worstSignal([...krSignals.values()]);
   const [annualGoals, choices] = await Promise.all([
     objective.level === "quarterly" ? annualGoalOptions(user.id) : [],
     objective.level === "annual" ? strategyChoiceOptions(user.id) : [],
@@ -90,6 +100,8 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={isActive ? "default" : "outline"}>{statusLabel[objective.status]}</Badge>
           <Badge variant="outline">{levelLabel[objective.level]}</Badge>
+          <KindBadge kind={objective.kind} />
+          {isActive && <ConfidenceAlert signal={objectiveSignal} />}
           <Badge variant="secondary">{objective.period}</Badge>
           {objective.isTopPriority && (
             <Badge className="bg-amber-500 text-white">
@@ -172,6 +184,17 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
         </section>
       )}
 
+      {objective.status !== "closed" && objective.status !== "parked" && (
+        <form action={setKindAction} className="flex flex-wrap items-center gap-2 text-sm">
+          <input type="hidden" name="objectiveId" value={objective.id} />
+          <input type="hidden" name="kind" value={objective.kind === "stretch" ? "committed" : "stretch"} />
+          <span className="text-muted-foreground">{kindHint[objective.kind]}</span>
+          <Button type="submit" variant="ghost" size="sm">
+            Make it {objective.kind === "stretch" ? "must-hit" : "a stretch"}
+          </Button>
+        </form>
+      )}
+
       {isActive && !objective.isTopPriority && (
         <form action={setTopPriorityAction}>
           <input type="hidden" name="objectiveId" value={objective.id} />
@@ -227,7 +250,15 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
         {objective.keyResults.map((kr) => (
           <Card key={kr.id}>
             <CardHeader>
-              <CardTitle className="text-base">{kr.title}</CardTitle>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <CardTitle className="text-base">{kr.title}</CardTitle>
+                <div className="flex items-center gap-2">
+                  {isActive && <ConfidenceAlert signal={krSignals.get(kr.id)!} />}
+                  <ConfidenceSparkline
+                    points={[...kr.checkIns].reverse().map((c) => ({ confidence: c.confidence, at: c.createdAt }))}
+                  />
+                </div>
+              </div>
               <p className="text-sm text-muted-foreground">
                 {withUnit(kr.currentValue, kr.unit)} now · from {withUnit(kr.startValue, kr.unit)} to{" "}
                 {withUnit(kr.targetValue, kr.unit)}

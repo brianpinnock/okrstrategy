@@ -23,8 +23,7 @@ export function Field({ name, label, errors, multiline, className, ...props }: F
           name={name}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? errorId : undefined}
-          defaultValue={props.defaultValue}
-          placeholder={props.placeholder}
+          {...(props as unknown as React.TextareaHTMLAttributes<HTMLTextAreaElement>)}
         />
       ) : (
         <Input

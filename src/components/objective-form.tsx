@@ -1,44 +1,227 @@
 "use client";
 
-import { useActionState } from "react";
+import { Sparkles, Trash2 } from "lucide-react";
+import { useActionState, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/field";
-import { createObjectiveAction, type FormState } from "@/app/objectives/actions";
+import {
+  createObjectiveAction,
+  draftObjectiveAction,
+  type FormState,
+} from "@/app/objectives/actions";
 
-export function ObjectiveForm({ defaultPeriod }: { defaultPeriod: string }) {
+type KeyResultRow = { title: string; startValue: string; targetValue: string; unit: string };
+
+const emptyRow: KeyResultRow = { title: "", startValue: "0", targetValue: "", unit: "" };
+
+export function ObjectiveForm({
+  defaultPeriod,
+  grokEnabled,
+}: {
+  defaultPeriod: string;
+  grokEnabled: boolean;
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(createObjectiveAction, {});
+
+  // Controlled fields, so a Grok draft can fill them and a failed save keeps them.
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [period, setPeriod] = useState(defaultPeriod);
+  const [keyResults, setKeyResults] = useState<KeyResultRow[]>([]);
+
+  const [goal, setGoal] = useState("");
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [drafting, startDrafting] = useTransition();
+
+  function draftWithGrok() {
+    setDraftError(null);
+    startDrafting(async () => {
+      const result = await draftObjectiveAction(goal, period);
+      if (result.error || !result.draft) {
+        setDraftError(result.error ?? "Grok couldn't draft that. Please try again.");
+        return;
+      }
+      setTitle(result.draft.title);
+      setDescription(result.draft.description);
+      setKeyResults(
+        result.draft.keyResults.map((kr) => ({
+          title: kr.title,
+          startValue: String(kr.startValue),
+          targetValue: String(kr.targetValue),
+          unit: kr.unit,
+        })),
+      );
+    });
+  }
+
+  function updateRow(index: number, change: Partial<KeyResultRow>) {
+    setKeyResults((rows) => rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
+  }
+
+  const keyResultsJson = JSON.stringify(
+    keyResults.map((kr) => ({
+      title: kr.title,
+      startValue: kr.startValue,
+      targetValue: kr.targetValue,
+      unit: kr.unit,
+    })),
+  );
+
   return (
-    <form action={action} className="grid gap-4">
-      <Field
-        name="title"
-        label="Objective"
-        defaultValue={state.values?.title}
-        placeholder="e.g. Become the go-to security partner for mid-size firms"
-        errors={state.fieldErrors?.title}
-        required
-      />
-      <Field
-        name="description"
-        label="Why it matters (optional)"
-        multiline
-        defaultValue={state.values?.description}
-        errors={state.fieldErrors?.description}
-      />
-      <Field
-        name="period"
-        label="Quarter"
-        defaultValue={state.values?.period ?? defaultPeriod}
-        placeholder="2027-Q1"
-        errors={state.fieldErrors?.period}
-        className="max-w-40"
-        required
-      />
-      {state.error && <p className="text-sm text-destructive">{state.error}</p>}
-      <div>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Create objective"}
-        </Button>
-      </div>
-    </form>
+    <div className="grid gap-6">
+      {grokEnabled && (
+        <div className="grid gap-3 rounded-lg border border-dashed p-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="goal">Describe your goal and let Grok draft the OKR</Label>
+            <Textarea
+              id="goal"
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+              placeholder="e.g. We want to grow our managed security business with mid-size firms in Johannesburg"
+              maxLength={500}
+            />
+          </div>
+          {draftError && (
+            <p role="alert" className="text-sm text-destructive">
+              {draftError}
+            </p>
+          )}
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={draftWithGrok}
+              disabled={drafting || goal.trim().length < 5}
+            >
+              <Sparkles data-icon="inline-start" />
+              {drafting ? "Drafting…" : "Draft with Grok"}
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Review and edit the draft before you save it.
+            </span>
+          </div>
+        </div>
+      )}
+
+      <form action={action} className="grid gap-4">
+        <Field
+          name="title"
+          label="Objective"
+          placeholder="e.g. Become the go-to security partner for mid-size firms"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          errors={state.fieldErrors?.title}
+          required
+        />
+        <Field
+          name="description"
+          label="Why it matters (optional)"
+          multiline
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          errors={state.fieldErrors?.description}
+        />
+        <Field
+          name="period"
+          label="Quarter"
+          placeholder="2027-Q1"
+          value={period}
+          onChange={(e) => setPeriod(e.target.value)}
+          errors={state.fieldErrors?.period}
+          className="max-w-40"
+          required
+        />
+
+        <fieldset className="grid gap-3">
+          <legend className="mb-2 text-sm font-medium">Key results (optional)</legend>
+          {keyResults.map((kr, i) => (
+            <div
+              key={i}
+              className="grid grid-cols-[1fr_auto] gap-2 rounded-lg border p-3 sm:grid-cols-[3fr_1fr_1fr_1fr_auto] sm:items-end"
+            >
+              <div className="col-span-2 grid gap-1 sm:col-span-1">
+                <Label htmlFor={`kr-${i}-title`} className="text-xs">
+                  Key result
+                </Label>
+                <Input
+                  id={`kr-${i}-title`}
+                  value={kr.title}
+                  onChange={(e) => updateRow(i, { title: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor={`kr-${i}-start`} className="text-xs">
+                  Start
+                </Label>
+                <Input
+                  id={`kr-${i}-start`}
+                  type="number"
+                  step="any"
+                  value={kr.startValue}
+                  onChange={(e) => updateRow(i, { startValue: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor={`kr-${i}-target`} className="text-xs">
+                  Target
+                </Label>
+                <Input
+                  id={`kr-${i}-target`}
+                  type="number"
+                  step="any"
+                  value={kr.targetValue}
+                  onChange={(e) => updateRow(i, { targetValue: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor={`kr-${i}-unit`} className="text-xs">
+                  Unit
+                </Label>
+                <Input
+                  id={`kr-${i}-unit`}
+                  value={kr.unit}
+                  maxLength={20}
+                  onChange={(e) => updateRow(i, { unit: e.target.value })}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove key result ${i + 1}`}
+                onClick={() => setKeyResults((rows) => rows.filter((_, j) => j !== i))}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          ))}
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setKeyResults((rows) => [...rows, { ...emptyRow }])}
+            >
+              Add a key result
+            </Button>
+          </div>
+          <input type="hidden" name="keyResults" value={keyResultsJson} />
+        </fieldset>
+
+        {state.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {state.error}
+          </p>
+        )}
+        <div>
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Create objective"}
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }

@@ -30,15 +30,31 @@ export async function getObjective(userId: string, objectiveId: string) {
   });
 }
 
+export type NewKeyResult = {
+  title: string;
+  startValue: number;
+  targetValue: number;
+  unit: string | null;
+};
+
+/** Creates an objective, with any key results, in one transaction. */
 export async function createObjective(
   userId: string,
   data: { title: string; description: string | null; period: string },
+  keyResults: NewKeyResult[] = [],
 ) {
-  const [row] = await db
-    .insert(objective)
-    .values({ ownerId: userId, ...data })
-    .returning({ id: objective.id });
-  return row.id;
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(objective)
+      .values({ ownerId: userId, ...data })
+      .returning({ id: objective.id });
+    if (keyResults.length > 0) {
+      await tx.insert(keyResult).values(
+        keyResults.map((kr) => ({ ...kr, objectiveId: row.id, currentValue: kr.startValue })),
+      );
+    }
+    return row.id;
+  });
 }
 
 export async function deleteObjective(userId: string, objectiveId: string) {
@@ -50,7 +66,7 @@ export async function deleteObjective(userId: string, objectiveId: string) {
 export async function addKeyResult(
   userId: string,
   objectiveId: string,
-  data: { title: string; startValue: number; targetValue: number; unit: string | null },
+  data: NewKeyResult,
 ) {
   const owned = await db.query.objective.findFirst({
     where: and(eq(objective.id, objectiveId), eq(objective.ownerId, userId)),

@@ -461,6 +461,61 @@ export async function setKind(userId: string, objectiveId: string, kind: "commit
   await db.update(objective).set({ kind }).where(owned(userId, objectiveId));
 }
 
+/* ---------- Close and review ---------- */
+
+export type CloseInput = {
+  finalScore: number;
+  reviewWhatHappened: string;
+  reviewWhy: string | null;
+  reviewNextTime: string | null;
+};
+
+/** Grades and closes an active objective. */
+export async function closeObjective(userId: string, objectiveId: string, data: CloseInput) {
+  const rows = await db
+    .update(objective)
+    .set({ ...data, status: "closed", closedAt: new Date() })
+    .where(and(owned(userId, objectiveId), eq(objective.status, "active")))
+    .returning({ id: objective.id });
+  return rows.length > 0;
+}
+
+/** Undoes a close, for when it was closed by mistake. The grade and review are kept. */
+export async function reopenObjective(userId: string, objectiveId: string) {
+  await db
+    .update(objective)
+    .set({ status: "active", closedAt: null })
+    .where(and(owned(userId, objectiveId), eq(objective.status, "closed")));
+}
+
+/** Everything needed to review one period. */
+export async function periodReview(userId: string, period: string) {
+  const goals = await db.query.objective.findMany({
+    where: and(
+      eq(objective.ownerId, userId),
+      eq(objective.period, period),
+      inArray(objective.status, ["active", "closed", "parked"]),
+    ),
+    orderBy: [desc(objective.isTopPriority), objective.createdAt],
+    with: { keyResults: true, overrides: true },
+  });
+  return {
+    active: goals.filter((g) => g.status === "active"),
+    closed: goals.filter((g) => g.status === "closed"),
+    parked: goals.filter((g) => g.status === "parked"),
+  };
+}
+
+/** Periods that have active or closed goals, newest first, for picking a review. */
+export async function reviewPeriods(userId: string) {
+  const rows = await db
+    .selectDistinct({ period: objective.period })
+    .from(objective)
+    .where(and(eq(objective.ownerId, userId), inArray(objective.status, ["active", "closed"])))
+    .orderBy(desc(objective.period));
+  return rows.map((r) => r.period);
+}
+
 /** Makes an active objective the one top priority of its quarter. */
 export async function setTopPriority(userId: string, objectiveId: string) {
   const target = await db.query.objective.findFirst({

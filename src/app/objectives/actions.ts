@@ -58,7 +58,7 @@ function invalid(error: z.ZodError, formData: FormData): FormState {
 
 /** Refreshes every page that lists goals, plus the goal's own page. */
 function refresh(objectiveId?: string) {
-  for (const path of ["/dashboard", "/candidates", "/not-doing", "/strategy"]) revalidatePath(path);
+  for (const path of ["/dashboard", "/candidates", "/not-doing", "/strategy", "/review"]) revalidatePath(path);
   if (objectiveId) revalidatePath(`/objectives/${objectiveId}`);
 }
 
@@ -252,6 +252,40 @@ export async function setParentAction(formData: FormData) {
   refresh(id);
   if (parentId) revalidatePath(`/objectives/${parentId}`);
   revalidatePath("/strategy");
+}
+
+const closeSchema = z.object({
+  objectiveId: z.string().min(1),
+  finalScore: z.coerce
+    .number({ error: "Grade it from 0 to 1" })
+    .min(0, "Grade it from 0 to 1")
+    .max(1, "Grade it from 0 to 1"),
+  reviewWhatHappened: z.string().trim().min(3, "Say briefly what happened").max(2000),
+  reviewWhy: optionalText,
+  reviewNextTime: optionalText,
+});
+
+export async function closeObjectiveAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  const parsed = closeSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, formData);
+  const { objectiveId, ...data } = parsed.data;
+  const ok = await okr.closeObjective(user.id, objectiveId, {
+    ...data,
+    finalScore: Math.round(data.finalScore * 10) / 10,
+  });
+  if (!ok) return { error: "Only active objectives can be closed" };
+  refresh(objectiveId);
+  revalidatePath("/review");
+  return { savedAt: Date.now() };
+}
+
+export async function reopenObjectiveAction(formData: FormData) {
+  const user = await signedInUser();
+  const id = String(formData.get("objectiveId") ?? "");
+  await okr.reopenObjective(user.id, id);
+  refresh(id);
+  revalidatePath("/review");
 }
 
 export async function setKindAction(formData: FormData) {

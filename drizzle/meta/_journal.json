@@ -43,6 +43,13 @@
       "when": 1796935843410,
       "tag": "0005_objective_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796936026814,
+      "tag": "0006_close_review",
+      "breakpoints": true
     }
   ]
 }

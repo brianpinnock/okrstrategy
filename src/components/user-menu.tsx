@@ -13,10 +13,13 @@ export async function UserMenu() {
     );
   }
   return (
-    <div className="flex items-center gap-3">
-      <nav className="flex items-center gap-3 text-sm font-medium">
+    <div className="flex min-w-0 items-center gap-3">
+      <nav className="flex items-center gap-3 overflow-x-auto whitespace-nowrap text-sm font-medium">
         <Link href="/dashboard" className="hover:underline">
           Dashboard
+        </Link>
+        <Link href="/week" className="hover:underline">
+          This week
         </Link>
         <Link href="/strategy" className="hover:underline">
           Strategy

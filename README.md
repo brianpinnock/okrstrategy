@@ -25,6 +25,7 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 - **What does this replace?** Once a quarter is two weeks in, activating a new objective asks which running one it replaces (that one moves to Not doing) or why it is worth adding on top.
 - **Strategy cascade:** purpose and core values → long-term goal → annual goals → quarterly objectives. Each quarterly objective links to the annual goal it supports, and anything active that links to nothing above it is flagged on the dashboard and the Strategy page.
 - **Strategy core:** the diagnosis of your challenge, its crux, a guiding policy and coherent actions (after Rumelt); a winning aspiration, where to play, how to win, capabilities and management systems (after Lafley and Martin); and an economic engine and momentum loop (after Collins). Annual goals link to the choice they serve, and choices with no goals behind them are flagged.
+- **This week:** a Monday plan of up to five actions, each linked to the key result it moves, ticked off through the week; actions can be moved on to next week (and show how often they were). Key results without a check-in since Monday are listed, and a Friday review records wins and lessons (after Wodtke, *Radical Focus*).
 - **Not doing:** a list of what you have chosen not to do, each with its reason. Anything on it can be reconsidered as a candidate.
 - Add measurable key results with a start, target and unit. Targets can go up or down.
 - Check in on a key result with the new value, a confidence score from 1 to 10 and a note.
@@ -72,7 +73,7 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 - [x] Focus: limits, top priority, scored candidates, Not doing and the swap check
 - [x] Strategy cascade: purpose, values, long-term goal, annual goals and quarterly objectives
 - [x] Strategy core: diagnosis, guiding policy, strategic choices, economic engine and momentum loop
-- [ ] Weekly actions: a Monday plan and Friday wins
+- [x] Weekly actions: a Monday plan and Friday wins
 - [ ] Workload view across people (after teams)
 - [ ] KPIs with targets, owners and trend charts
 - [ ] Teams, shared objectives and alignment

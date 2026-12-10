@@ -107,3 +107,96 @@ export async function draftOkr(goal: string, period: string): Promise<OkrDraft> 
 
   return draftSchema.parse(JSON.parse(content));
 }
+
+/* ---------- Reviewing a draft ---------- */
+
+export const reviewSchema = z.object({
+  summary: z.string().max(400),
+  issues: z
+    .array(
+      z.object({
+        part: z.string().max(80),
+        problem: z.string().max(400),
+        suggestion: z.string().max(400),
+      }),
+    )
+    .max(5),
+});
+
+export type OkrReview = z.infer<typeof reviewSchema>;
+
+const reviewResponseSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["summary", "issues"],
+  properties: {
+    summary: { type: "string", description: "One sentence verdict on the draft." },
+    issues: {
+      type: "array",
+      maxItems: 5,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["part", "problem", "suggestion"],
+        properties: {
+          part: { type: "string", description: 'Which part: "Objective" or "Key result 2", etc.' },
+          problem: { type: "string" },
+          suggestion: { type: "string", description: "A concrete rewrite or fix." },
+        },
+      },
+    },
+  },
+};
+
+const REVIEW_PROMPT = `You review draft OKRs (Objectives and Key Results) and point out the most important problems.
+Check for:
+- Key results that are tasks or activities rather than measurable outcomes.
+- Business-as-usual work dressed up as an objective.
+- Targets that look like sandbagging (too safe) or are not measurable.
+- Key results that would not prove the objective was achieved, or that miss an obvious counter-measure (quality, cost).
+- Vague or jargon-heavy wording.
+Give at most 5 issues, most important first. If the draft is good, say so and return no issues.
+Write in plain English. Keep each problem and suggestion to one or two sentences.`;
+
+export async function reviewOkr(
+  draft: { title: string; keyResults: { title: string; startValue: number; targetValue: number; unit: string | null }[] },
+  period: string,
+): Promise<OkrReview> {
+  const apiKey = process.env.XAI_API_KEY;
+  if (!apiKey) throw new Error("Grok is not configured");
+
+  const lines = [
+    `Period: ${period}`,
+    `Objective: ${draft.title}`,
+    ...draft.keyResults.map(
+      (kr, i) => `Key result ${i + 1}: ${kr.title} (from ${kr.startValue} to ${kr.targetValue}${kr.unit ? ` ${kr.unit}` : ""})`,
+    ),
+  ];
+
+  const response = await fetch(API_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.XAI_MODEL || DEFAULT_MODEL,
+      temperature: 0.2,
+      messages: [
+        { role: "system", content: REVIEW_PROMPT },
+        { role: "user", content: lines.join("\n") },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: "okr_review", strict: true, schema: reviewResponseSchema },
+      },
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+
+  if (!response.ok) {
+    console.error("xAI review failed", response.status, await response.text().catch(() => ""));
+    throw new Error("Grok request failed");
+  }
+  const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) throw new Error("Grok returned an empty answer");
+  return reviewSchema.parse(JSON.parse(content));
+}

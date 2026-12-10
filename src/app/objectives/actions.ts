@@ -6,7 +6,7 @@ import { z } from "zod";
 import { periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT } from "@/lib/focus";
 import { type ElementKind, elementKinds } from "@/lib/strategy";
-import { draftOkr, grokEnabled, type OkrDraft } from "@/lib/grok";
+import { draftOkr, grokEnabled, reviewOkr, type OkrDraft, type OkrReview } from "@/lib/grok";
 import * as okr from "@/lib/okr";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { currentPeriod } from "@/lib/progress";
@@ -514,5 +514,46 @@ export async function draftObjectiveAction(goal: string, period: string): Promis
   } catch (error) {
     console.error("Grok draft failed", error);
     return { error: "Grok couldn't draft that right now. Please try again." };
+  }
+}
+
+/* ---------- Check with Grok ---------- */
+
+export type ReviewResult = { review?: OkrReview; error?: string };
+
+// Reviews have their own hourly allowance, separate from drafts.
+const allowReview = createRateLimiter(10, 60 * 60 * 1000);
+
+const reviewRequestSchema = z.object({
+  title: z.string().trim().min(3, "Write the objective first").max(200),
+  period: z.string().trim().regex(/^\d{4}(-Q[1-4])?$/, "Set the period first"),
+  keyResults: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        startValue: z.coerce.number().finite(),
+        targetValue: z.coerce.number().finite(),
+        unit: z.string().trim().max(20).transform((v) => (v === "" ? null : v)),
+      }),
+    )
+    .max(KEY_RESULT_LIMIT),
+});
+
+export async function reviewDraftAction(input: unknown): Promise<ReviewResult> {
+  const user = await signedInUser();
+  if (!grokEnabled()) return { error: "Grok is not set up on this server." };
+
+  const parsed = reviewRequestSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the draft" };
+
+  if (!allowReview(user.id)) {
+    return { error: "You've used your 10 Grok checks for this hour. Try again later." };
+  }
+  try {
+    const { period: p, ...draft } = parsed.data;
+    return { review: await reviewOkr(draft, p) };
+  } catch (error) {
+    console.error("Grok review failed", error);
+    return { error: "Grok couldn't check that right now. Please try again." };
   }
 }

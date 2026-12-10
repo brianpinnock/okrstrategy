@@ -16,6 +16,7 @@ import { type ElementKind, elementKinds } from "@/lib/strategy";
 import { levelLabel } from "@/lib/cascade";
 import { confidenceSignal, kindHint, worstSignal } from "@/lib/confidence";
 import { bandLabel, gradeBand } from "@/lib/review";
+import { checkDraft } from "@/lib/okr-checks";
 import { ConfidenceAlert, ConfidenceSparkline, KindBadge } from "@/components/confidence";
 import { keyResultProgress, objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
@@ -72,6 +73,7 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
     ]),
   );
   const objectiveSignal = worstSignal([...krSignals.values()]);
+  const draftChecks = checkDraft({ title: objective.title, keyResults: objective.keyResults });
   const [annualGoals, choices] = await Promise.all([
     objective.level === "quarterly" ? annualGoalOptions(user.id) : [],
     objective.level === "annual" ? strategyChoiceOptions(user.id) : [],
@@ -194,6 +196,22 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
             Make it {objective.kind === "stretch" ? "must-hit" : "a stretch"}
           </Button>
         </form>
+      )}
+
+      {(objective.status === "candidate" || isActive) && draftChecks.length > 0 && (
+        <section aria-label="Checks" className="grid gap-1 rounded-xl border bg-muted/40 p-4 text-sm">
+          <h2 className="font-medium">Checks on this OKR</h2>
+          <ul className="grid gap-1">
+            {draftChecks.map((c, i) => (
+              <li key={i}>
+                <span className="font-medium">
+                  {c.target === "objective" ? "Objective" : (objective.keyResults[c.target]?.title ?? "Key result")}:
+                </span>{" "}
+                {c.message}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {objective.status === "closed" && (

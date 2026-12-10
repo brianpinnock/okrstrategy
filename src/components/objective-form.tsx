@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DraftChecks } from "@/components/draft-checks";
 import { Field } from "@/components/field";
 import { ScoreFields } from "@/components/score-fields";
 import { type Level, levelLabel } from "@/lib/cascade";
@@ -328,6 +329,8 @@ export function ObjectiveForm({
           </div>
           <input type="hidden" name="keyResults" value={keyResultsJson} />
         </fieldset>
+
+        <DraftChecks title={title} keyResults={keyResults} period={period} grokEnabled={grokEnabled} />
 
         {state.error && (
           <p role="alert" className="text-sm text-destructive">

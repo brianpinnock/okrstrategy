@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
 import { currentYear } from "@/lib/cascade";
+import { confidenceSignal, worstSignal } from "@/lib/confidence";
+import { ConfidenceAlert, KindBadge } from "@/components/confidence";
 import { OBJECTIVE_LIMIT } from "@/lib/focus";
 import { weekProgress } from "@/lib/actions-data";
 import { countByStatus, listObjectives } from "@/lib/okr";
@@ -35,6 +37,9 @@ export default function DashboardPage() {
 type ActiveObjective = Awaited<ReturnType<typeof listObjectives>>[number];
 
 function ObjectiveRow({ o }: { o: ActiveObjective }) {
+  const signal = worstSignal(
+    o.keyResults.map((kr) => confidenceSignal([...kr.checkIns].reverse().map((c) => c.confidence))),
+  );
   return (
     <Link
       href={`/objectives/${o.id}`}
@@ -42,8 +47,16 @@ function ObjectiveRow({ o }: { o: ActiveObjective }) {
     >
       <div className="flex items-start justify-between gap-4">
         <span className="font-medium">{o.title}</span>
-        <Badge variant="secondary">{o.period}</Badge>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {o.kind === "stretch" && <KindBadge kind="stretch" />}
+          <Badge variant="secondary">{o.period}</Badge>
+        </span>
       </div>
+      {signal !== "ok" && signal !== "none" && (
+        <span>
+          <ConfidenceAlert signal={signal} />
+        </span>
+      )}
       <ProgressBar value={objectiveProgress(o.keyResults)} label={`Progress on ${o.title}`} />
       <span className="text-sm text-muted-foreground">
         {o.keyResults.length} key result{o.keyResults.length === 1 ? "" : "s"}

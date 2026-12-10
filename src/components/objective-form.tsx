@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/field";
 import { ScoreFields } from "@/components/score-fields";
 import { type Level, levelLabel } from "@/lib/cascade";
+import { kindHint, kindLabel } from "@/lib/confidence";
 import { KEY_RESULT_LIMIT } from "@/lib/focus";
 import {
   createCandidateAction,
@@ -146,6 +147,20 @@ export function ObjectiveForm({
                   onChange={() => changeLevel(l)}
                 />
                 {levelLabel[l]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium">Must-hit or stretch?</legend>
+          <div className="grid gap-2 text-sm sm:grid-cols-2">
+            {(["committed", "stretch"] as const).map((k) => (
+              <label key={k} className="flex items-start gap-2 rounded-lg border p-3">
+                <input type="radio" name="kind" value={k} defaultChecked={(state.values?.kind ?? "committed") === k} className="mt-1" />
+                <span>
+                  <span className="font-medium">{kindLabel[k]}</span>
+                  <span className="block text-xs text-muted-foreground">{kindHint[k]}</span>
+                </span>
               </label>
             ))}
           </div>

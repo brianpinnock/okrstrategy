@@ -113,6 +113,11 @@ export const objective = sqliteTable(
     status: text("status", { enum: ["candidate", "active", "parked", "closed"] })
       .notNull()
       .default("active"),
+    /**
+     * Must-hit (committed: expected to reach 100%) or stretch (aspirational:
+     * around 70% counts as success). After Google's committed and aspirational OKRs.
+     */
+    kind: text("kind", { enum: ["committed", "stretch"] }).notNull().default("committed"),
     /** Candidate scores, 1 (low) to 10 (high). Ranked by impact × confidence ÷ effort. */
     impact: integer("impact"),
     confidence: integer("confidence"),

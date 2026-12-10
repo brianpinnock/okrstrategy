@@ -84,6 +84,7 @@ const candidateSchema = z
     title: z.string().trim().min(3, "Give the objective a title").max(200),
     description: optionalText,
     level: z.enum(["annual", "quarterly"]).default("quarterly"),
+    kind: z.enum(["committed", "stretch"]).default("committed"),
     parentId: maybeText,
     choiceId: maybeText,
     period: anyPeriod,
@@ -251,6 +252,14 @@ export async function setParentAction(formData: FormData) {
   refresh(id);
   if (parentId) revalidatePath(`/objectives/${parentId}`);
   revalidatePath("/strategy");
+}
+
+export async function setKindAction(formData: FormData) {
+  const user = await signedInUser();
+  const id = String(formData.get("objectiveId") ?? "");
+  const kind = formData.get("kind") === "stretch" ? "stretch" : "committed";
+  await okr.setKind(user.id, id, kind);
+  refresh(id);
 }
 
 export async function setChoiceAction(formData: FormData) {

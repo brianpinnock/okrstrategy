@@ -29,7 +29,13 @@ export async function listObjectives(userId: string, status: Status = "active") 
   return db.query.objective.findMany({
     where: and(eq(objective.ownerId, userId), eq(objective.status, status)),
     orderBy: [desc(objective.period), desc(objective.isTopPriority), desc(objective.createdAt)],
-    with: { keyResults: true },
+    with: {
+      keyResults: {
+        with: {
+          checkIns: { columns: { confidence: true }, orderBy: [desc(checkIn.createdAt)], limit: 2 },
+        },
+      },
+    },
   });
 }
 
@@ -52,7 +58,7 @@ export async function getObjective(userId: string, objectiveId: string) {
       keyResults: {
         orderBy: [keyResult.createdAt],
         with: {
-          checkIns: { orderBy: [desc(checkIn.createdAt)], limit: 5 },
+          checkIns: { orderBy: [desc(checkIn.createdAt)], limit: 8 },
         },
       },
       overrides: { orderBy: [focusOverride.createdAt] },
@@ -278,6 +284,7 @@ export async function createCandidate(
     title: string;
     description: string | null;
     level: Level;
+    kind: "committed" | "stretch";
     parentId: string | null;
     choiceId: string | null;
     period: string;
@@ -448,6 +455,10 @@ export async function activateCandidate(
     }
   });
   return { ok: true };
+}
+
+export async function setKind(userId: string, objectiveId: string, kind: "committed" | "stretch") {
+  await db.update(objective).set({ kind }).where(owned(userId, objectiveId));
 }
 
 /** Makes an active objective the one top priority of its quarter. */

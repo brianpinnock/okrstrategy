@@ -5,7 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/field";
 import { addKeyResultAction, type FormState } from "@/app/objectives/actions";
 
-export function KeyResultForm({ objectiveId }: { objectiveId: string }) {
+export function KeyResultForm({
+  objectiveId,
+  atLimit,
+  limit,
+}: {
+  objectiveId: string;
+  /** True when the objective already has as many key results as the limit allows. */
+  atLimit: boolean;
+  limit: number;
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(addKeyResultAction, {});
   return (
     // Re-keying on each save clears the form.
@@ -44,6 +53,16 @@ export function KeyResultForm({ objectiveId }: { objectiveId: string }) {
           defaultValue={state.values?.unit}
           errors={state.fieldErrors?.unit} />
       </div>
+      {atLimit && (
+        <Field
+          name="overrideReason"
+          label={`This objective already has ${limit} key results. Why add another?`}
+          multiline
+          defaultValue={state.values?.overrideReason}
+          errors={state.fieldErrors?.overrideReason}
+          required
+        />
+      )}
       {state.error && <p className="text-sm text-destructive">{state.error}</p>}
       <div>
         <Button type="submit" disabled={pending}>

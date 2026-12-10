@@ -1,7 +1,17 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { checkIn, coreValue, focusOverride, identity, keyResult, objective } from "@/db/schema";
+import {
+  checkIn,
+  coreValue,
+  focusOverride,
+  identity,
+  keyResult,
+  objective,
+  strategy,
+  strategyElement,
+} from "@/db/schema";
+import { type ElementKind, type ElementRow, linkableKinds, planElementChanges } from "@/lib/strategy";
 import { type Level, periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT, activationCheck, candidateScore } from "@/lib/focus";
 
@@ -47,6 +57,7 @@ export async function getObjective(userId: string, objectiveId: string) {
       },
       overrides: { orderBy: [focusOverride.createdAt] },
       parent: { columns: { id: true, title: true, period: true, status: true } },
+      choice: { columns: { id: true, kind: true, text: true } },
       children: {
         where: ne(objective.status, "parked"),
         columns: { id: true, title: true, period: true, status: true },
@@ -94,6 +105,104 @@ export async function saveIdentity(
         .values(values.map((v, position) => ({ ownerId: userId, ...v, position })));
     }
   });
+}
+
+/* ---------- Strategy core ---------- */
+
+export async function getStrategy(userId: string) {
+  const [row, elements] = await Promise.all([
+    db.query.strategy.findFirst({ where: eq(strategy.ownerId, userId) }),
+    db.query.strategyElement.findMany({
+      where: eq(strategyElement.ownerId, userId),
+      orderBy: [asc(strategyElement.position)],
+    }),
+  ]);
+  return { strategy: row ?? null, elements };
+}
+
+export type StrategyInput = {
+  diagnosis: string | null;
+  crux: string | null;
+  guidingPolicy: string | null;
+  aspiration: string | null;
+  economicEngine: string | null;
+  economicEngineWhy: string | null;
+};
+
+/**
+ * Saves the strategy. List elements keep their ids when they are edited or
+ * reordered, so annual goals stay linked; removed ones unlink their goals.
+ */
+export async function saveStrategy(
+  userId: string,
+  data: StrategyInput,
+  lists: Partial<Record<ElementKind, ElementRow[]>>,
+) {
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(strategy)
+      .values({ ownerId: userId, ...data })
+      .onConflictDoUpdate({ target: strategy.ownerId, set: { ...data, updatedAt: new Date() } });
+
+    for (const [kind, rows] of Object.entries(lists) as [ElementKind, ElementRow[]][]) {
+      const existing = await tx
+        .select({ id: strategyElement.id })
+        .from(strategyElement)
+        .where(and(eq(strategyElement.ownerId, userId), eq(strategyElement.kind, kind)));
+      const plan = planElementChanges(
+        existing.map((e) => e.id),
+        rows,
+      );
+      if (plan.remove.length > 0) {
+        await tx
+          .delete(strategyElement)
+          .where(and(eq(strategyElement.ownerId, userId), inArray(strategyElement.id, plan.remove)));
+      }
+      for (const u of plan.update) {
+        await tx
+          .update(strategyElement)
+          .set({ text: u.text, position: u.position })
+          .where(and(eq(strategyElement.ownerId, userId), eq(strategyElement.id, u.id)));
+      }
+      if (plan.insert.length > 0) {
+        await tx
+          .insert(strategyElement)
+          .values(plan.insert.map((i) => ({ ownerId: userId, kind, ...i })));
+      }
+    }
+  });
+}
+
+/** Strategic choices and coherent actions an annual goal can serve. */
+export async function strategyChoiceOptions(userId: string) {
+  const rows = await db.query.strategyElement.findMany({
+    where: and(eq(strategyElement.ownerId, userId), inArray(strategyElement.kind, linkableKinds)),
+    columns: { id: true, kind: true, text: true, position: true },
+  });
+  // In the order the strategy reads: where to play, how to win, capabilities, systems, actions.
+  return rows.sort(
+    (a, b) =>
+      linkableKinds.indexOf(a.kind) - linkableKinds.indexOf(b.kind) || a.position - b.position,
+  );
+}
+
+async function validChoice(userId: string, choiceId: string | null) {
+  if (!choiceId) return true;
+  const choice = await db.query.strategyElement.findFirst({
+    where: and(eq(strategyElement.id, choiceId), eq(strategyElement.ownerId, userId)),
+    columns: { kind: true },
+  });
+  return choice ? linkableKinds.includes(choice.kind) : false;
+}
+
+/** Links an annual goal to the strategic choice it serves, or unlinks it. */
+export async function setChoice(userId: string, objectiveId: string, choiceId: string | null) {
+  if (!(await validChoice(userId, choiceId))) return false;
+  await db
+    .update(objective)
+    .set({ choiceId })
+    .where(and(owned(userId, objectiveId), eq(objective.level, "annual")));
+  return true;
 }
 
 /** Active annual goals and quarterly objectives, for drawing the cascade. */
@@ -170,6 +279,7 @@ export async function createCandidate(
     description: string | null;
     level: Level;
     parentId: string | null;
+    choiceId: string | null;
     period: string;
     impact: number;
     confidence: number;
@@ -177,8 +287,10 @@ export async function createCandidate(
   },
   keyResults: NewKeyResult[] = [],
 ) {
-  if (data.level === "annual") data = { ...data, parentId: null };
+  data =
+    data.level === "annual" ? { ...data, parentId: null } : { ...data, choiceId: null };
   if (!(await validParent(userId, data.parentId))) return null;
+  if (!(await validChoice(userId, data.choiceId))) return null;
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(objective)

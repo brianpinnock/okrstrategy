@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
 import { buildCascade } from "@/lib/cascade";
-import { getIdentity, listCascadeGoals } from "@/lib/okr";
+import { getIdentity, getStrategy, listCascadeGoals } from "@/lib/okr";
+import { type ElementKind, elementKinds, strategyGaps } from "@/lib/strategy";
 import { objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
 
@@ -23,9 +24,14 @@ export default function StrategyPage() {
             annual goal, and every annual goal towards the long-term goal.
           </p>
         </div>
-        <Link href="/strategy/edit" className={buttonVariants({ variant: "outline" })}>
-          Edit purpose and goal
-        </Link>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Link href="/strategy/edit" className={buttonVariants({ variant: "outline" })}>
+            Edit purpose and goal
+          </Link>
+          <Link href="/strategy/core" className={buttonVariants({ variant: "outline" })}>
+            Edit strategy
+          </Link>
+        </div>
       </div>
       <Suspense fallback={<p className="text-muted-foreground">Loading strategy…</p>}>
         <Cascade />
@@ -45,17 +51,70 @@ function Tier({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+function Block({ label, text }: { label: string; text: string | null | undefined }) {
+  if (!text) return null;
+  return (
+    <div className="grid gap-1">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+      <p className="whitespace-pre-line">{text}</p>
+    </div>
+  );
+}
+
+function ElementList({
+  label,
+  items,
+  count,
+}: {
+  label: string;
+  items: { id: string; text: string }[];
+  count: (id: string) => number;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className="grid gap-1">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+      <ul className="grid gap-1 text-sm">
+        {items.map((item) => {
+          const n = count(item.id);
+          return (
+            <li key={item.id} className="flex items-start justify-between gap-3">
+              <span>{item.text}</span>
+              <span className={n === 0 ? "shrink-0 text-xs text-amber-700 dark:text-amber-400" : "shrink-0 text-xs text-muted-foreground"}>
+                {n === 0 ? "no goals" : `${n} goal${n === 1 ? "" : "s"}`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Credit({ children }: { children: React.ReactNode }) {
+  return <p className="text-xs text-muted-foreground/80">{children}</p>;
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 async function Cascade() {
   const user = await requireUser();
-  const [{ identity, values }, goals] = await Promise.all([
+  const [{ identity, values }, goals, { strategy, elements }] = await Promise.all([
     getIdentity(user.id),
     listCascadeGoals(user.id),
+    getStrategy(user.id),
   ]);
   const { cascade, unlinked } = buildCascade(goals);
+  const { unservedChoices, goalsWithoutChoice } = strategyGaps(elements, goals);
+  const elementText = new Map(elements.map((e) => [e.id, e.text]));
+  const goalsServing = (choiceId: string) =>
+    goals.filter((g) => g.level === "annual" && g.choiceId === choiceId).length;
+  const byKind = (kind: ElementKind) => elements.filter((e) => e.kind === kind);
+  const hasStrategy =
+    elements.length > 0 ||
+    Boolean(strategy?.diagnosis || strategy?.guidingPolicy || strategy?.aspiration || strategy?.economicEngine);
 
   return (
     <div className="grid gap-2">
@@ -94,6 +153,81 @@ async function Cascade() {
         )}
       </Tier>
 
+      <Tier label="Strategy">
+        {!hasStrategy ? (
+          <Empty>
+            What is the challenge, and how will you tackle it?{" "}
+            <Link href="/strategy/core" className="underline">
+              Write your strategy
+            </Link>
+            .
+          </Empty>
+        ) : (
+          <div className="grid gap-4">
+            <div className="grid gap-3 rounded-xl border bg-background p-5">
+              <Block label="Diagnosis" text={strategy?.diagnosis} />
+              <Block label="The crux" text={strategy?.crux} />
+              <Block label="Guiding policy" text={strategy?.guidingPolicy} />
+              <ElementList label="Coherent actions" items={byKind("coherent_action")} count={goalsServing} />
+              <Credit>After Richard Rumelt, Good Strategy/Bad Strategy (2011) and The Crux (2022)</Credit>
+            </div>
+
+            <div className="grid gap-3 rounded-xl border bg-background p-5">
+              <Block label="Winning aspiration" text={strategy?.aspiration} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(["where_to_play", "how_to_win", "capability", "management_system"] as const).map((kind) => (
+                  <ElementList key={kind} label={elementKinds[kind].label} items={byKind(kind)} count={goalsServing} />
+                ))}
+              </div>
+              <Credit>After A.G. Lafley and Roger Martin, Playing to Win (2013)</Credit>
+            </div>
+
+            {(strategy?.economicEngine || byKind("momentum_step").length > 0) && (
+              <div className="grid gap-3 rounded-xl border bg-background p-5">
+                {strategy?.economicEngine && (
+                  <div className="grid gap-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Economic engine
+                    </span>
+                    <p className="text-lg font-medium">Profit per {strategy.economicEngine}</p>
+                    {strategy.economicEngineWhy && (
+                      <p className="text-sm text-muted-foreground">{strategy.economicEngineWhy}</p>
+                    )}
+                  </div>
+                )}
+                {byKind("momentum_step").length > 0 && (
+                  <div className="grid gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Momentum loop
+                    </span>
+                    <ol className="flex flex-wrap items-center gap-2 text-sm">
+                      {byKind("momentum_step").map((step, i, all) => (
+                        <li key={step.id} className="flex items-center gap-2">
+                          <span className="rounded-full border px-3 py-1">{step.text}</span>
+                          <span aria-hidden className="text-muted-foreground">
+                            {i === all.length - 1 ? "↺" : "→"}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+                <Credit>After Jim Collins, Good to Great (2001)</Credit>
+              </div>
+            )}
+
+            {unservedChoices.length > 0 && (
+              <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                {unservedChoices.length === 1
+                  ? "1 choice has no active annual goal serving it. A choice with nothing behind it is a wish."
+                  : `${unservedChoices.length} choices have no active annual goal serving them. A choice with nothing behind it is a wish.`}
+              </p>
+            )}
+          </div>
+        )}
+      </Tier>
+
       <Tier label="Annual goals and quarterly objectives">
         {cascade.length === 0 && (
           <Empty>No active annual goals yet. Add one, score it and activate it.</Empty>
@@ -111,6 +245,15 @@ async function Cascade() {
                     {goal.title}
                   </span>
                 </Link>
+                {goal.choiceId && elementText.has(goal.choiceId) ? (
+                  <p className="text-sm text-muted-foreground">Serves: {elementText.get(goal.choiceId)}</p>
+                ) : (
+                  goalsWithoutChoice.some((g) => g.id === goal.id) && (
+                    <p className="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-400">
+                      <TriangleAlert className="size-3.5" /> Serves no strategic choice
+                    </p>
+                  )
+                )}
                 <ProgressBar value={objectiveProgress(goal.keyResults)} label={`Progress on ${goal.title}`} />
                 <ul className="grid gap-2 border-l-2 border-foreground/10 pl-4">
                   {children.map((c) => (

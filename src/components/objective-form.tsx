@@ -21,6 +21,7 @@ type KeyResultRow = { title: string; startValue: string; targetValue: string; un
 const emptyRow: KeyResultRow = { title: "", startValue: "0", targetValue: "", unit: "" };
 
 export type AnnualGoalOption = { id: string; title: string; period: string; status: string };
+export type ChoiceOption = { id: string; label: string };
 
 export function ObjectiveForm({
   defaultPeriod,
@@ -28,6 +29,7 @@ export function ObjectiveForm({
   defaultLevel = "quarterly",
   defaultParentId,
   annualGoals,
+  choices,
   grokEnabled,
 }: {
   defaultPeriod: string;
@@ -35,6 +37,7 @@ export function ObjectiveForm({
   defaultLevel?: Level;
   defaultParentId?: string;
   annualGoals: AnnualGoalOption[];
+  choices: ChoiceOption[];
   grokEnabled: boolean;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createCandidateAction, {});
@@ -45,6 +48,7 @@ export function ObjectiveForm({
   const [level, setLevel] = useState<Level>(defaultLevel);
   const [period, setPeriod] = useState(defaultLevel === "annual" ? defaultYear : defaultPeriod);
   const [parentId, setParentId] = useState(defaultParentId ?? "");
+  const [choiceId, setChoiceId] = useState("");
 
   function changeLevel(next: Level) {
     setLevel(next);
@@ -168,6 +172,30 @@ export function ObjectiveForm({
           errors={state.fieldErrors?.description}
         />
         <ScoreFields errors={state.fieldErrors} values={state.values} />
+        {level === "annual" && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="choiceId">Serves which strategic choice?</Label>
+            <select
+              id="choiceId"
+              name="choiceId"
+              value={choiceId}
+              onChange={(e) => setChoiceId(e.target.value)}
+              className="h-9 rounded-md border bg-transparent px-3 text-sm"
+            >
+              <option value="">None yet</option>
+              {choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            {choices.length === 0 && (
+              <span className="text-xs text-muted-foreground">
+                No strategic choices yet. Write them on the Strategy page so goals have something to serve.
+              </span>
+            )}
+          </div>
+        )}
         {level === "quarterly" && (
           <div className="grid gap-1.5">
             <Label htmlFor="parentId">Supports which annual goal?</Label>

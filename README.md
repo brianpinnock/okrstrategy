@@ -19,7 +19,11 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 ## What works today
 
 - Create an account and sign in (email and password).
-- Create objectives for a quarter.
+- Every objective starts as a **candidate**, scored 1–10 for impact, confidence and effort and ranked by impact × confidence ÷ effort. Only scored candidates can be activated.
+- **Focus limits:** five active objectives per quarter and five key results per objective. Going over asks for a reason, which is kept with the objective.
+- **Top priority:** pick one objective per quarter. It sits above everything else on the dashboard.
+- **What does this replace?** Once a quarter is two weeks in, activating a new objective asks which running one it replaces (that one moves to Not doing) or why it is worth adding on top.
+- **Not doing:** a list of what you have chosen not to do, each with its reason. Anything on it can be reconsidered as a candidate.
 - Add measurable key results with a start, target and unit. Targets can go up or down.
 - Check in on a key result with the new value, a confidence score from 1 to 10 and a note.
 - Progress is calculated for every key result and objective.
@@ -63,6 +67,8 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 ## Roadmap
 
 - [x] Objectives, key results and check-ins
+- [x] Focus: limits, top priority, scored candidates, Not doing and the swap check
+- [ ] Workload view across people (after teams)
 - [ ] KPIs with targets, owners and trend charts
 - [ ] Teams, shared objectives and alignment
 - [x] Draft OKRs from a goal with Grok

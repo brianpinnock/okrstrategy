@@ -7,8 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/field";
+import { ScoreFields } from "@/components/score-fields";
+import { KEY_RESULT_LIMIT } from "@/lib/focus";
 import {
-  createObjectiveAction,
+  createCandidateAction,
   draftObjectiveAction,
   type FormState,
 } from "@/app/objectives/actions";
@@ -24,7 +26,7 @@ export function ObjectiveForm({
   defaultPeriod: string;
   grokEnabled: boolean;
 }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createObjectiveAction, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(createCandidateAction, {});
 
   // Controlled fields, so a Grok draft can fill them and a failed save keeps them.
   const [title, setTitle] = useState("");
@@ -47,7 +49,7 @@ export function ObjectiveForm({
       setTitle(result.draft.title);
       setDescription(result.draft.description);
       setKeyResults(
-        result.draft.keyResults.map((kr) => ({
+        result.draft.keyResults.slice(0, KEY_RESULT_LIMIT).map((kr) => ({
           title: kr.title,
           startValue: String(kr.startValue),
           targetValue: String(kr.targetValue),
@@ -124,9 +126,10 @@ export function ObjectiveForm({
           onChange={(e) => setDescription(e.target.value)}
           errors={state.fieldErrors?.description}
         />
+        <ScoreFields errors={state.fieldErrors} values={state.values} />
         <Field
           name="period"
-          label="Quarter"
+          label="Proposed quarter"
           placeholder="2027-Q1"
           value={period}
           onChange={(e) => setPeriod(e.target.value)}
@@ -198,15 +201,21 @@ export function ObjectiveForm({
               </Button>
             </div>
           ))}
-          <div>
+          <div className="flex items-center gap-3">
             <Button
               type="button"
               variant="outline"
               size="sm"
+              disabled={keyResults.length >= KEY_RESULT_LIMIT}
               onClick={() => setKeyResults((rows) => [...rows, { ...emptyRow }])}
             >
               Add a key result
             </Button>
+            {keyResults.length >= KEY_RESULT_LIMIT && (
+              <span className="text-xs text-muted-foreground">
+                {KEY_RESULT_LIMIT} is the limit. Fewer, sharper key results work better.
+              </span>
+            )}
           </div>
           <input type="hidden" name="keyResults" value={keyResultsJson} />
         </fieldset>
@@ -218,7 +227,7 @@ export function ObjectiveForm({
         )}
         <div>
           <Button type="submit" disabled={pending}>
-            {pending ? "Saving…" : "Create objective"}
+            {pending ? "Saving…" : "Add candidate"}
           </Button>
         </div>
       </form>

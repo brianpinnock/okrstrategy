@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { KEY_RESULT_LIMIT } from "@/lib/focus";
 import { draftOkr, grokEnabled, type OkrDraft } from "@/lib/grok";
 import * as okr from "@/lib/okr";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { currentPeriod } from "@/lib/progress";
 import { getCurrentUser } from "@/lib/session";
 
 export type FormState = {
@@ -22,6 +24,14 @@ const optionalText = z
   .trim()
   .max(2000)
   .transform((v) => (v === "" ? null : v));
+
+/** Like optionalText, but the field may be missing from the form altogether. */
+const maybeText = z
+  .string()
+  .trim()
+  .max(2000)
+  .optional()
+  .transform((v) => (v ? v : null));
 
 const number = (label: string) =>
   z.coerce.number({ error: `${label} must be a number` }).finite();
@@ -44,15 +54,35 @@ function invalid(error: z.ZodError, formData: FormData): FormState {
   return { fieldErrors: z.flattenError(error).fieldErrors, values: submittedValues(formData) };
 }
 
-/* ---------- Objectives ---------- */
+/** Refreshes every page that lists goals, plus the goal's own page. */
+function refresh(objectiveId?: string) {
+  for (const path of ["/dashboard", "/candidates", "/not-doing"]) revalidatePath(path);
+  if (objectiveId) revalidatePath(`/objectives/${objectiveId}`);
+}
 
-const objectiveSchema = z.object({
+const score = (label: string) =>
+  z.coerce
+    .number({ error: `Score ${label} from 1 to 10` })
+    .int(`Score ${label} from 1 to 10`)
+    .min(1, `Score ${label} from 1 to 10`)
+    .max(10, `Score ${label} from 1 to 10`);
+
+const reason = (message: string) => z.string().trim().min(3, message).max(1000);
+
+const period = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-Q[1-4]$/, "Use the format 2027-Q1");
+
+/* ---------- Candidates and objectives ---------- */
+
+const candidateSchema = z.object({
   title: z.string().trim().min(3, "Give the objective a title").max(200),
   description: optionalText,
-  period: z
-    .string()
-    .trim()
-    .regex(/^\d{4}-Q[1-4]$/, "Use the format 2027-Q1"),
+  period,
+  impact: score("impact"),
+  confidence: score("confidence"),
+  effort: score("effort"),
 });
 
 /** Key results sent with a new objective, as JSON in a hidden "keyResults" field. */
@@ -69,7 +99,7 @@ const keyResultListSchema = z
         message: "Each key result's target must differ from its start",
       }),
   )
-  .max(10);
+  .max(KEY_RESULT_LIMIT, `Keep it to ${KEY_RESULT_LIMIT} key results. You can add more later with a reason.`);
 
 function parseKeyResults(raw: FormDataEntryValue | null) {
   if (typeof raw !== "string" || raw === "") return { success: true as const, data: [] };
@@ -80,12 +110,12 @@ function parseKeyResults(raw: FormDataEntryValue | null) {
   }
 }
 
-export async function createObjectiveAction(
+export async function createCandidateAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const user = await signedInUser();
-  const parsed = objectiveSchema.safeParse(Object.fromEntries(formData));
+  const parsed = candidateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
 
   const keyResults = parseKeyResults(formData.get("keyResults"));
@@ -94,16 +124,118 @@ export async function createObjectiveAction(
     return { error: message, values: submittedValues(formData) };
   }
 
-  const id = await okr.createObjective(user.id, parsed.data, keyResults.data);
-  revalidatePath("/dashboard");
+  const id = await okr.createCandidate(user.id, parsed.data, keyResults.data);
+  refresh();
   redirect(`/objectives/${id}`);
+}
+
+const scoresSchema = z.object({
+  objectiveId: z.string().min(1),
+  impact: score("impact"),
+  confidence: score("confidence"),
+  effort: score("effort"),
+});
+
+export async function updateScoresAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await signedInUser();
+  const parsed = scoresSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, formData);
+  const { objectiveId, ...scores } = parsed.data;
+  await okr.updateScores(user.id, objectiveId, scores);
+  refresh(objectiveId);
+  return { savedAt: Date.now() };
+}
+
+export type ActivateState = FormState & {
+  askWhatItReplaces?: { id: string; title: string }[];
+  askOverride?: { count: number; limit: number };
+};
+
+const activateSchema = z.object({
+  objectiveId: z.string().min(1),
+  period,
+  replaces: maybeText,
+  addedReason: maybeText,
+  overrideReason: maybeText,
+});
+
+export async function activateAction(
+  prev: ActivateState,
+  formData: FormData,
+): Promise<ActivateState> {
+  const user = await signedInUser();
+  const parsed = activateSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ...prev, ...invalid(parsed.error, formData), error: parsed.error.issues[0]?.message };
+  }
+
+  const { objectiveId, ...input } = parsed.data;
+  const result = await okr.activateCandidate(user.id, objectiveId, input);
+  if (!result.ok) {
+    return {
+      error: result.error,
+      askWhatItReplaces: result.askWhatItReplaces,
+      askOverride: result.askOverride,
+      values: submittedValues(formData),
+    };
+  }
+  refresh(objectiveId);
+  return { savedAt: Date.now() };
+}
+
+export async function setTopPriorityAction(formData: FormData) {
+  const user = await signedInUser();
+  const id = String(formData.get("objectiveId") ?? "");
+  await okr.setTopPriority(user.id, id);
+  refresh(id);
+}
+
+const parkSchema = z.object({
+  objectiveId: z.string().min(1),
+  reason: reason("Say why you're not doing it"),
+});
+
+export async function parkAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  const parsed = parkSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, formData);
+  await okr.park(user.id, parsed.data.objectiveId, parsed.data.reason);
+  refresh(parsed.data.objectiveId);
+  return { savedAt: Date.now() };
+}
+
+export async function reconsiderAction(formData: FormData) {
+  const user = await signedInUser();
+  const id = String(formData.get("objectiveId") ?? "");
+  await okr.reconsider(user.id, id);
+  refresh(id);
+}
+
+const notDoingSchema = z.object({
+  title: z.string().trim().min(3, "Name the thing you're not doing").max(200),
+  reason: reason("Say why you're not doing it"),
+});
+
+export async function createNotDoingAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await signedInUser();
+  const parsed = notDoingSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error, formData);
+  await okr.createNotDoing(user.id, { ...parsed.data, period: currentPeriod() });
+  refresh();
+  return { savedAt: Date.now() };
 }
 
 export async function deleteObjectiveAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("objectiveId") ?? "");
   await okr.deleteObjective(user.id, id);
-  revalidatePath("/dashboard");
+  refresh();
   redirect("/dashboard");
 }
 
@@ -116,6 +248,7 @@ const keyResultSchema = z
     startValue: number("Start"),
     targetValue: number("Target"),
     unit: optionalText.pipe(z.string().max(20, "Keep the unit short").nullable()),
+    overrideReason: maybeText,
   })
   .refine((v) => v.startValue !== v.targetValue, {
     message: "Target must be different from the start",
@@ -130,12 +263,19 @@ export async function addKeyResultAction(
   const parsed = keyResultSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
 
-  const { objectiveId, ...data } = parsed.data;
-  const ok = await okr.addKeyResult(user.id, objectiveId, data);
-  if (!ok) return { error: "Objective not found" };
+  const { objectiveId, overrideReason, ...data } = parsed.data;
+  const result = await okr.addKeyResult(user.id, objectiveId, data, overrideReason);
+  if (result === "not-found") return { error: "Objective not found" };
+  if (result === "needs-override") {
+    return {
+      fieldErrors: {
+        overrideReason: [`This would be more than ${KEY_RESULT_LIMIT} key results. Say why it's worth it.`],
+      },
+      values: submittedValues(formData),
+    };
+  }
 
-  revalidatePath(`/objectives/${objectiveId}`);
-  revalidatePath("/dashboard");
+  refresh(objectiveId);
   return { savedAt: Date.now() };
 }
 
@@ -164,8 +304,7 @@ export async function addCheckInAction(
   const objectiveId = await okr.addCheckIn(user.id, keyResultId, data);
   if (!objectiveId) return { error: "Key result not found" };
 
-  revalidatePath(`/objectives/${objectiveId}`);
-  revalidatePath("/dashboard");
+  refresh(objectiveId);
   return { savedAt: Date.now() };
 }
 

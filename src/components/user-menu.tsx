@@ -14,9 +14,17 @@ export async function UserMenu() {
   }
   return (
     <div className="flex items-center gap-3">
-      <Link href="/dashboard" className="text-sm font-medium hover:underline">
-        Dashboard
-      </Link>
+      <nav className="flex items-center gap-3 text-sm font-medium">
+        <Link href="/dashboard" className="hover:underline">
+          Dashboard
+        </Link>
+        <Link href="/candidates" className="hover:underline">
+          Candidates
+        </Link>
+        <Link href="/not-doing" className="hover:underline">
+          Not doing
+        </Link>
+      </nav>
       <span className="hidden text-sm text-muted-foreground sm:inline">{user.name}</span>
       <SignOutButton />
     </div>

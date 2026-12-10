@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
-import { listObjectives } from "@/lib/okr";
-import { objectiveProgress } from "@/lib/progress";
+import { OBJECTIVE_LIMIT } from "@/lib/focus";
+import { countByStatus, listObjectives } from "@/lib/okr";
+import { currentPeriod, objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -14,55 +17,164 @@ export default function DashboardPage() {
   return (
     <div className="grid gap-6">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Your objectives</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">This quarter</h1>
         <Link href="/objectives/new" className={buttonVariants()}>
-          New objective
+          Add candidate
         </Link>
       </div>
-      <Suspense fallback={<p className="text-muted-foreground">Loading objectives…</p>}>
-        <ObjectiveList />
+      <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
+        <Focus />
       </Suspense>
     </div>
   );
 }
 
-async function ObjectiveList() {
-  const user = await requireUser();
-  const objectives = await listObjectives(user.id);
+type ActiveObjective = Awaited<ReturnType<typeof listObjectives>>[number];
 
-  if (objectives.length === 0) {
-    return (
-      <div className="rounded-xl border border-dashed bg-background p-10 text-center">
-        <p className="font-medium">No objectives yet</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Start with one objective for this quarter and two or three key results that prove it.
-        </p>
-        <Link href="/objectives/new" className={buttonVariants({ className: "mt-4" })}>
-          Create your first objective
-        </Link>
+function ObjectiveRow({ o }: { o: ActiveObjective }) {
+  return (
+    <Link
+      href={`/objectives/${o.id}`}
+      className="grid gap-3 rounded-xl border bg-background p-5 transition-colors hover:border-foreground/30"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <span className="font-medium">{o.title}</span>
+        <Badge variant="secondary">{o.period}</Badge>
       </div>
-    );
-  }
+      <ProgressBar value={objectiveProgress(o.keyResults)} label={`Progress on ${o.title}`} />
+      <span className="text-sm text-muted-foreground">
+        {o.keyResults.length} key result{o.keyResults.length === 1 ? "" : "s"}
+      </span>
+    </Link>
+  );
+}
+
+/** Filled and empty slots, one per allowed objective, so the limit is visible at a glance. */
+function Slots({ used, limit }: { used: number; limit: number }) {
+  return (
+    <div className="flex gap-1" aria-hidden>
+      {Array.from({ length: Math.max(limit, used) }, (_, i) => (
+        <span
+          key={i}
+          className={cn(
+            "h-2 w-6 rounded-full",
+            i < used ? (i < limit ? "bg-foreground" : "bg-destructive") : "bg-muted-foreground/20",
+          )}
+        />
+      ))}
+    </div>
+  );
+}
+
+async function Focus() {
+  const user = await requireUser();
+  const [active, counts] = await Promise.all([
+    listObjectives(user.id, "active"),
+    countByStatus(user.id),
+  ]);
+  const period = currentPeriod();
+  const thisQuarter = active.filter((o) => o.period === period);
+  const otherQuarters = active.filter((o) => o.period !== period);
+  const top = thisQuarter.find((o) => o.isTopPriority);
+  const rest = thisQuarter.filter((o) => o !== top);
+  const over = thisQuarter.length > OBJECTIVE_LIMIT;
 
   return (
-    <ul className="grid gap-3">
-      {objectives.map((o) => (
-        <li key={o.id}>
-          <Link
-            href={`/objectives/${o.id}`}
-            className="grid gap-3 rounded-xl border bg-background p-5 transition-colors hover:border-foreground/30"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <span className="font-medium">{o.title}</span>
-              <Badge variant="secondary">{o.period}</Badge>
-            </div>
-            <ProgressBar value={objectiveProgress(o.keyResults)} label={`Progress on ${o.title}`} />
-            <span className="text-sm text-muted-foreground">
-              {o.keyResults.length} key result{o.keyResults.length === 1 ? "" : "s"}
+    <>
+      {top ? (
+        <Link
+          href={`/objectives/${top.id}`}
+          className="grid gap-3 rounded-xl border-2 border-amber-400 bg-background p-6 transition-colors hover:border-amber-500"
+        >
+          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+            <Star className="size-3.5" /> Top priority · {period}
+          </span>
+          <span className="text-xl font-semibold">{top.title}</span>
+          <ProgressBar value={objectiveProgress(top.keyResults)} label={`Progress on ${top.title}`} />
+        </Link>
+      ) : (
+        thisQuarter.length > 0 && (
+          <div className="rounded-xl border-2 border-dashed border-amber-400 bg-background p-6">
+            <p className="font-medium">No top priority yet for {period}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              If you could only hit one objective this quarter, which would it be? Open it and make it
+              the top priority.
+            </p>
+          </div>
+        )
+      )}
+
+      <section className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-medium">
+            Active objectives{" "}
+            <span className="text-muted-foreground">
+              {thisQuarter.length} of {OBJECTIVE_LIMIT}
             </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+          </h2>
+          <Slots used={thisQuarter.length} limit={OBJECTIVE_LIMIT} />
+        </div>
+        {over && (
+          <p role="status" className="text-sm text-destructive">
+            You&rsquo;re over the limit of {OBJECTIVE_LIMIT}. Each extra objective has a recorded reason;
+            consider moving one to Not doing.
+          </p>
+        )}
+        {thisQuarter.length === 0 && (
+          <div className="rounded-xl border border-dashed bg-background p-10 text-center">
+            <p className="font-medium">Nothing active this quarter</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Add candidates, score them, and activate the best few. Fewer objectives, done well,
+              beat many done halfway.
+            </p>
+            <Link
+              href={counts.candidate > 0 ? "/candidates" : "/objectives/new"}
+              className={buttonVariants({ className: "mt-4" })}
+            >
+              {counts.candidate > 0 ? "Review your candidates" : "Add your first candidate"}
+            </Link>
+          </div>
+        )}
+        <ul className="grid gap-3">
+          {rest.map((o) => (
+            <li key={o.id}>
+              <ObjectiveRow o={o} />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {otherQuarters.length > 0 && (
+        <section className="grid gap-3">
+          <h2 className="text-lg font-medium">Other quarters</h2>
+          <ul className="grid gap-3">
+            {otherQuarters.map((o) => (
+              <li key={o.id}>
+                <ObjectiveRow o={o} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="grid gap-3 sm:grid-cols-2">
+        <Link
+          href="/candidates"
+          className="rounded-xl border bg-background p-5 transition-colors hover:border-foreground/30"
+        >
+          <span className="text-2xl font-semibold tabular-nums">{counts.candidate}</span>
+          <span className="block font-medium">Candidates</span>
+          <span className="text-sm text-muted-foreground">Scored ideas waiting for a slot</span>
+        </Link>
+        <Link
+          href="/not-doing"
+          className="rounded-xl border bg-background p-5 transition-colors hover:border-foreground/30"
+        >
+          <span className="text-2xl font-semibold tabular-nums">{counts.parked}</span>
+          <span className="block font-medium">Not doing</span>
+          <span className="text-sm text-muted-foreground">What you&rsquo;ve chosen not to do, and why</span>
+        </Link>
+      </section>
+    </>
   );
 }

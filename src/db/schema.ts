@@ -1,5 +1,13 @@
 import { relations, sql } from "drizzle-orm";
-import { integer, real, sqliteTable, text, index } from "drizzle-orm/sqlite-core";
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 const timestamps = {
   createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -83,11 +91,65 @@ export const objective = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     description: text("description"),
-    /** Planning period, e.g. "2027-Q1". */
+    /** Planning period, e.g. "2027-Q1". For a candidate, the quarter it is proposed for. */
     period: text("period").notNull(),
+    /**
+     * Where the goal is in its life: a scored candidate, an active objective,
+     * parked on the "Not doing" list, or closed at the end of its quarter.
+     */
+    status: text("status", { enum: ["candidate", "active", "parked", "closed"] })
+      .notNull()
+      .default("active"),
+    /** Candidate scores, 1 (low) to 10 (high). Ranked by impact × confidence ÷ effort. */
+    impact: integer("impact"),
+    confidence: integer("confidence"),
+    effort: integer("effort"),
+    /** The one objective that matters most in its quarter. At most one per owner and period. */
+    isTopPriority: integer("is_top_priority", { mode: "boolean" }).notNull().default(false),
+    activatedAt: integer("activated_at", { mode: "timestamp_ms" }),
+    /** Why it is on the "Not doing" list. */
+    parkedReason: text("parked_reason"),
+    parkedAt: integer("parked_at", { mode: "timestamp_ms" }),
+    /** Answer to "What does this replace?" when it was added mid-quarter. */
+    replacesObjectiveId: text("replaces_objective_id").references(
+      (): AnySQLiteColumn => objective.id,
+      { onDelete: "set null" },
+    ),
+    /** Why it was added mid-quarter without replacing anything. */
+    addedReason: text("added_reason"),
     ...timestamps,
   },
-  (t) => [index("objective_owner_id_idx").on(t.ownerId)],
+  (t) => [
+    index("objective_owner_id_idx").on(t.ownerId),
+    index("objective_owner_status_period_idx").on(t.ownerId, t.status, t.period),
+    uniqueIndex("objective_one_top_priority_idx")
+      .on(t.ownerId, t.period)
+      .where(sql`${t.isTopPriority} = 1`),
+  ],
+);
+
+/**
+ * A recorded decision to go over a focus limit: more active objectives in a
+ * quarter, or more key results on one objective, than the limit allows.
+ */
+export const focusOverride = sqliteTable(
+  "focus_override",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    objectiveId: text("objective_id")
+      .notNull()
+      .references(() => objective.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["objectives", "key_results"] }).notNull(),
+    limit: integer("limit").notNull(),
+    /** How many there are once this one is added. */
+    count: integer("count").notNull(),
+    reason: text("reason").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("focus_override_owner_id_idx").on(t.ownerId)],
 );
 
 export const keyResult = sqliteTable(
@@ -130,6 +192,11 @@ export const checkIn = sqliteTable(
 export const objectiveRelations = relations(objective, ({ many, one }) => ({
   owner: one(user, { fields: [objective.ownerId], references: [user.id] }),
   keyResults: many(keyResult),
+  overrides: many(focusOverride),
+}));
+
+export const focusOverrideRelations = relations(focusOverride, ({ one }) => ({
+  objective: one(objective, { fields: [focusOverride.objectiveId], references: [objective.id] }),
 }));
 
 export const keyResultRelations = relations(keyResult, ({ many, one }) => ({

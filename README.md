@@ -29,6 +29,7 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 - **Must-hit or stretch:** mark each objective as must-hit (expected to reach 100%) or stretch (about 70% is success), after Google's committed and aspirational OKRs.
 - **Confidence trends:** each key result shows a sparkline of its recent confidence scores. A drop of two or more points, or a score of 4 or below, raises an alert on the key result, its objective and the dashboard.
 - **Close and review:** at the end of a quarter or year, grade each objective from 0 to 1 (suggested from measured progress), say what happened, why, and what to do differently, then close it. The review page sums up the period (average grade, must-hits fully met, stretch average) and plays back every over-limit reason, "added on top" reason and Not doing decision from the period.
+- **Draft checks:** while you write a candidate, quick rule checks flag key results that read like tasks, numbers in the objective, yes/no key results, repeats and too few key results. **Check with Grok** gives a deeper second opinion (business-as-usual goals, sandbagged targets, missing counter-measures).
 - **Not doing:** a list of what you have chosen not to do, each with its reason. Anything on it can be reconsidered as a candidate.
 - Add measurable key results with a start, target and unit. Targets can go up or down.
 - Check in on a key result with the new value, a confidence score from 1 to 10 and a note.
@@ -81,6 +82,7 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 - [ ] KPIs with targets, owners and trend charts
 - [ ] Teams, shared objectives and alignment
 - [x] Draft OKRs from a goal with Grok
+- [x] Check draft OKRs, with rules and with Grok
 - [ ] Summarise KPI trends and check-ins with Grok
 - [ ] PostgreSQL support and a Docker image for self-hosting
 

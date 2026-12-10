@@ -23,6 +23,7 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 - Add measurable key results with a start, target and unit. Targets can go up or down.
 - Check in on a key result with the new value, a confidence score from 1 to 10 and a note.
 - Progress is calculated for every key result and objective.
+- **Draft with Grok:** describe a goal in plain words and Grok drafts the objective and 2–4 key results for you to edit before saving.
 
 ## Getting started
 
@@ -37,6 +38,14 @@ npm run dev
 ```
 
 Then open http://localhost:3000 and create an account.
+
+### Turning on Draft with Grok (optional)
+
+1. Create an API key at [console.x.ai](https://console.x.ai).
+2. Add it to `.env.local` as `XAI_API_KEY=your-key`.
+3. Restart `npm run dev`. A "Draft with Grok" box appears on the New objective page.
+
+Only the goal you type and the quarter are sent to xAI. Each person can request 10 drafts an hour. Set `XAI_MODEL` to use a different Grok model.
 
 Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET` in `.env.local` to a long random value (`openssl rand -base64 32`).
 
@@ -56,7 +65,8 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 - [x] Objectives, key results and check-ins
 - [ ] KPIs with targets, owners and trend charts
 - [ ] Teams, shared objectives and alignment
-- [ ] AI assist with Grok: draft OKRs from a goal, summarise KPI trends
+- [x] Draft OKRs from a goal with Grok
+- [ ] Summarise KPI trends and check-ins with Grok
 - [ ] PostgreSQL support and a Docker image for self-hosting
 
 ## Contributing

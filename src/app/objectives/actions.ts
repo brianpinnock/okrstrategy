@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { draftOkr, grokEnabled, type OkrDraft } from "@/lib/grok";
 import * as okr from "@/lib/okr";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { getCurrentUser } from "@/lib/session";
 
 export type FormState = {
@@ -30,12 +32,16 @@ async function signedInUser() {
   return user;
 }
 
-function invalid(error: z.ZodError, formData: FormData): FormState {
+function submittedValues(formData: FormData) {
   const values: Record<string, string> = {};
   formData.forEach((value, key) => {
     if (typeof value === "string" && !key.startsWith("$")) values[key] = value;
   });
-  return { fieldErrors: z.flattenError(error).fieldErrors, values };
+  return values;
+}
+
+function invalid(error: z.ZodError, formData: FormData): FormState {
+  return { fieldErrors: z.flattenError(error).fieldErrors, values: submittedValues(formData) };
 }
 
 /* ---------- Objectives ---------- */
@@ -49,6 +55,31 @@ const objectiveSchema = z.object({
     .regex(/^\d{4}-Q[1-4]$/, "Use the format 2027-Q1"),
 });
 
+/** Key results sent with a new objective, as JSON in a hidden "keyResults" field. */
+const keyResultListSchema = z
+  .array(
+    z
+      .object({
+        title: z.string().trim().min(3, "Each key result needs a title").max(200),
+        startValue: number("Start"),
+        targetValue: number("Target"),
+        unit: z.string().trim().max(20).transform((v) => (v === "" ? null : v)),
+      })
+      .refine((v) => v.startValue !== v.targetValue, {
+        message: "Each key result's target must differ from its start",
+      }),
+  )
+  .max(10);
+
+function parseKeyResults(raw: FormDataEntryValue | null) {
+  if (typeof raw !== "string" || raw === "") return { success: true as const, data: [] };
+  try {
+    return keyResultListSchema.safeParse(JSON.parse(raw));
+  } catch {
+    return { success: false as const, error: null };
+  }
+}
+
 export async function createObjectiveAction(
   _prev: FormState,
   formData: FormData,
@@ -57,7 +88,13 @@ export async function createObjectiveAction(
   const parsed = objectiveSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
 
-  const id = await okr.createObjective(user.id, parsed.data);
+  const keyResults = parseKeyResults(formData.get("keyResults"));
+  if (!keyResults.success) {
+    const message = keyResults.error?.issues[0]?.message ?? "Check the key results";
+    return { error: message, values: submittedValues(formData) };
+  }
+
+  const id = await okr.createObjective(user.id, parsed.data, keyResults.data);
   revalidatePath("/dashboard");
   redirect(`/objectives/${id}`);
 }
@@ -130,4 +167,35 @@ export async function addCheckInAction(
   revalidatePath(`/objectives/${objectiveId}`);
   revalidatePath("/dashboard");
   return { savedAt: Date.now() };
+}
+
+/* ---------- Draft with Grok ---------- */
+
+export type DraftResult = { draft?: OkrDraft; error?: string };
+
+// Each person can ask Grok for 10 drafts an hour, to keep API costs predictable.
+const allowDraft = createRateLimiter(10, 60 * 60 * 1000);
+
+const draftRequestSchema = z.object({
+  goal: z.string().trim().min(5, "Describe your goal in a few words").max(500, "Keep the goal under 500 characters"),
+  period: z.string().trim().regex(/^\d{4}-Q[1-4]$/, "Set the quarter first, e.g. 2027-Q1"),
+});
+
+export async function draftObjectiveAction(goal: string, period: string): Promise<DraftResult> {
+  const user = await signedInUser();
+  if (!grokEnabled()) return { error: "Grok is not set up on this server." };
+
+  const parsed = draftRequestSchema.safeParse({ goal, period });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+
+  if (!allowDraft(user.id)) {
+    return { error: "You've used your 10 Grok drafts for this hour. Try again later." };
+  }
+
+  try {
+    return { draft: await draftOkr(parsed.data.goal, parsed.data.period) };
+  } catch (error) {
+    console.error("Grok draft failed", error);
+    return { error: "Grok couldn't draft that right now. Please try again." };
+  }
 }

@@ -18,8 +18,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-muted/30">
         <header className="border-b bg-background">
-          <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between px-4">
-            <Link href="/" className="font-semibold tracking-tight">
+          <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between gap-4 px-4">
+            <Link href="/" className="shrink-0 font-semibold tracking-tight">
               OKRStrategy
             </Link>
             <Suspense fallback={<div className="h-7 w-20" />}>

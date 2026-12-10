@@ -227,6 +227,49 @@ export const strategyElement = sqliteTable(
 );
 
 /**
+ * A commitment for one week, ideally moving a key result forward.
+ * After Christina Wodtke's Monday commitments and Friday wins (Radical Focus, 2015).
+ */
+export const action = sqliteTable(
+  "action",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** ISO week, e.g. "2026-W50". */
+    week: text("week").notNull(),
+    text: text("text").notNull(),
+    keyResultId: text("key_result_id").references(() => keyResult.id, { onDelete: "set null" }),
+    done: integer("done", { mode: "boolean" }).notNull().default(false),
+    doneAt: integer("done_at", { mode: "timestamp_ms" }),
+    /** How many times it has been moved on to a later week. */
+    carriedOver: integer("carried_over").notNull().default(0),
+    position: integer("position").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("action_owner_week_idx").on(t.ownerId, t.week)],
+);
+
+/** The Friday look back on a week. */
+export const weekReview = sqliteTable(
+  "week_review",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    week: text("week").notNull(),
+    /** Wins beyond the ticked-off actions. */
+    wins: text("wins"),
+    /** What got in the way, and what to change next week. */
+    learned: text("learned"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("week_review_owner_week_idx").on(t.ownerId, t.week)],
+);
+
+/**
  * A recorded decision to go over a focus limit: more active objectives in a
  * quarter, or more key results on one objective, than the limit allows.
  */
@@ -314,6 +357,11 @@ export const focusOverrideRelations = relations(focusOverride, ({ one }) => ({
 export const keyResultRelations = relations(keyResult, ({ many, one }) => ({
   objective: one(objective, { fields: [keyResult.objectiveId], references: [objective.id] }),
   checkIns: many(checkIn),
+  actions: many(action),
+}));
+
+export const actionRelations = relations(action, ({ one }) => ({
+  keyResult: one(keyResult, { fields: [action.keyResultId], references: [keyResult.id] }),
 }));
 
 export const checkInRelations = relations(checkIn, ({ one }) => ({

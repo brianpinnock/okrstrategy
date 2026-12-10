@@ -7,7 +7,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
 import { currentYear } from "@/lib/cascade";
 import { OBJECTIVE_LIMIT } from "@/lib/focus";
+import { weekProgress } from "@/lib/actions-data";
 import { countByStatus, listObjectives } from "@/lib/okr";
+import { isoWeek } from "@/lib/week";
 import { currentPeriod, objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -69,9 +71,10 @@ function Slots({ used, limit }: { used: number; limit: number }) {
 
 async function Focus() {
   const user = await requireUser();
-  const [active, counts] = await Promise.all([
+  const [active, counts, week] = await Promise.all([
     listObjectives(user.id, "active"),
     countByStatus(user.id),
+    weekProgress(user.id, isoWeek()),
   ]);
   const period = currentPeriod();
   const year = currentYear();
@@ -207,7 +210,19 @@ async function Focus() {
         </section>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-2">
+      <section className="grid gap-3 sm:grid-cols-3">
+        <Link
+          href="/week"
+          className="rounded-xl border bg-background p-5 transition-colors hover:border-foreground/30"
+        >
+          <span className="text-2xl font-semibold tabular-nums">
+            {week.done}/{week.total}
+          </span>
+          <span className="block font-medium">This week</span>
+          <span className="text-sm text-muted-foreground">
+            {week.total === 0 ? "No plan yet. Pick up to five actions." : "Actions done this week"}
+          </span>
+        </Link>
         <Link
           href="/candidates"
           className="rounded-xl border bg-background p-5 transition-colors hover:border-foreground/30"

@@ -162,3 +162,20 @@ vite.config.ts.timestamp-*
 # Local databases
 *.db
 *.sqlite
+
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
+# env files (keep the example)
+.env*
+!.env.example
+
+# local SQLite data
+/data/
+
+# Claude Code local preview settings
+/.claude/

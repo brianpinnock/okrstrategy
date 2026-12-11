@@ -6,10 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
 import { openAssumptionCounts } from "@/lib/assumption-data";
-import { buildCascade } from "@/lib/cascade";
+import { buildCascade, currentYear } from "@/lib/cascade";
+import { HorizonBadge, VerdictLine } from "@/components/horizon";
+import { type Horizon, type Mix, horizonMix, mixLine, mixVerdict, targetMix } from "@/lib/horizon";
 import { getIdentity, getStrategy, listCascadeGoals } from "@/lib/okr";
 import { type ElementKind, elementKinds, strategyGaps } from "@/lib/strategy";
-import { objectiveProgress } from "@/lib/progress";
+import { currentPeriod, objectiveProgress } from "@/lib/progress";
 import { requireCurrent } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Strategy" };
@@ -114,6 +116,34 @@ function AssumptionLink({ elementId, count }: { elementId: string; count: number
     <Link href={`/assumptions/new?element=${elementId}`} className="text-muted-foreground underline">
       add assumption
     </Link>
+  );
+}
+
+/** One line on how this year's goals and this quarter's objectives split across the horizons. */
+function HorizonSummary({
+  goals,
+  target,
+}: {
+  goals: { level: string; period: string; horizon: Horizon | null; keyResults: { startValue: number; targetValue: number; currentValue: number }[] }[];
+  target: Mix;
+}) {
+  const year = currentYear();
+  const quarter = currentPeriod();
+  const current = goals
+    .filter((g) => (g.level === "annual" && g.period === year) || (g.level === "quarterly" && g.period === quarter))
+    .map((g) => ({ horizon: g.horizon, progress: objectiveProgress(g.keyResults) }));
+  if (current.length === 0) return null;
+  const result = horizonMix(current);
+  return (
+    <div className="grid gap-1 rounded-lg border bg-background p-3">
+      <VerdictLine verdict={mixVerdict(result, target)} />
+      <p className="text-sm text-muted-foreground">
+        {year} goals and {quarter} objectives: {mixLine(result)} ·{" "}
+        <Link href="/strategy/horizons" className="underline">
+          See the horizons
+        </Link>
+      </p>
+    </div>
   );
 }
 
@@ -274,6 +304,7 @@ async function Cascade() {
       </Tier>
 
       <Tier label="Annual goals and quarterly objectives">
+        <HorizonSummary goals={goals} target={targetMix(strategy)} />
         {cascade.length === 0 && (
           <Empty>No active annual goals yet. Add one, score it and activate it.</Empty>
         )}
@@ -290,6 +321,11 @@ async function Cascade() {
                     {goal.title}
                   </span>
                 </Link>
+                {goal.horizon && (
+                  <span>
+                    <HorizonBadge horizon={goal.horizon} />
+                  </span>
+                )}
                 {goal.choiceId && elementText.has(goal.choiceId) ? (
                   <p className="text-sm text-muted-foreground">Serves: {elementText.get(goal.choiceId)}</p>
                 ) : (
@@ -314,7 +350,10 @@ async function Cascade() {
                             )}
                             {c.title}
                           </span>
-                          <Badge variant="secondary">{c.period}</Badge>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <HorizonBadge horizon={c.horizon} />
+                            <Badge variant="secondary">{c.period}</Badge>
+                          </span>
                         </span>
                         <ProgressBar value={objectiveProgress(c.keyResults)} label={`Progress on ${c.title}`} />
                       </Link>

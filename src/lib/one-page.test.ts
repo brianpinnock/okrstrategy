@@ -52,7 +52,7 @@ describe("buildOnePage", () => {
     expect(page.strategy.lists).toEqual([{ kind: "where_to_play", label: "Where to play", items: ["Firms of 20 to 200 people"] }]);
     expect(page.strategy.momentum).toEqual(["Happy clients", "Referrals"]);
     expect(page.annualGoals).toEqual([
-      { id: "a1", title: "Double revenue", progress: 0.5, choice: "Firms of 20 to 200 people", quarterly: 1 },
+      { id: "a1", title: "Double revenue", progress: 0.5, choice: "Firms of 20 to 200 people", quarterly: 1, horizon: null },
     ]);
     // Whole workspace first, then teams; last quarter's objective left out.
     expect(page.byTeam.map((g) => [g.team, g.objectives.map((o) => o.id)])).toEqual([
@@ -64,6 +64,28 @@ describe("buildOnePage", () => {
     expect(page.kpis.map((k) => k.id)).toEqual(["k2", "k1"]);
     expect(page.kpis[1]).toMatchObject({ value: "4%", target: "2%" });
     expect(page.notDoing).toEqual([{ id: "p1", title: "Enter Europe", reason: "Not before we fix churn" }]);
+  });
+
+  it("shows each goal's horizon and the mix in one line", () => {
+    expect(buildOnePage(input()).horizonMix).toBeNull();
+    const page = buildOnePage(
+      input({
+        goals: [
+          goal({ id: "a1", title: "Double revenue", level: "annual", period: "2026", horizon: "core" }),
+          goal({ id: "q1", title: "Ship onboarding", horizon: "core" }),
+          goal({ id: "q2", title: "Try a new market", horizon: "options" }),
+          goal({ id: "q3", title: "Untagged" }),
+          goal({ id: "q4", title: "Last quarter", period: "2026-Q3", horizon: "emerging" }),
+        ],
+      }),
+    );
+    expect(page.annualGoals[0].horizon).toBe("core");
+    expect(page.byTeam[0].objectives.find((o) => o.id === "q2")?.horizon).toBe("options");
+    expect(page.horizonMix).toEqual({
+      line: "Core 2 · Emerging 0 · Options 1 · 1 untagged",
+      verdict: "Heavy on options: 33% against a 10% target",
+    });
+    expect(onePageCsv(page)).toContain("Horizons,Core 2 · Emerging 0 · Options 1 · 1 untagged,Heavy on options: 33% against a 10% target");
   });
 
   it("knows when nothing has been written", () => {

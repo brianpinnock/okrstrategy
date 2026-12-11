@@ -34,10 +34,13 @@ import { decisionCode } from "@/lib/decision";
 import { DecisionStatusBadge } from "@/components/decision";
 import { sortRisks } from "@/lib/risk";
 import { setObjectiveKpiAction } from "@/app/kpis/actions";
+import { HorizonBadge } from "@/components/horizon";
+import { type Horizon, horizonInfo, horizons } from "@/lib/horizon";
 import {
   deleteObjectiveAction,
   reconsiderAction,
   setChoiceAction,
+  setHorizonAction,
   setKindAction,
   setParentAction,
   setTopPriorityAction,
@@ -136,6 +139,7 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
           <Badge variant={isActive ? "default" : "outline"}>{statusLabel[objective.status]}</Badge>
           <Badge variant="outline">{levelLabel[objective.level]}</Badge>
           <KindBadge kind={objective.kind} />
+          <HorizonBadge horizon={objective.horizon} />
           {isActive && <ConfidenceAlert signal={objectiveSignal} />}
           <Badge variant="secondary">{objective.period}</Badge>
           {objective.isTopPriority && (
@@ -206,6 +210,8 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
       )}
 
       <KpiLink objectiveId={objective.id} kpi={objective.kpi} options={kpis} closed={objective.status === "closed"} />
+
+      {objective.status !== "closed" && <HorizonPicker objectiveId={objective.id} horizon={objective.horizon} />}
 
       {objective.level === "annual" && (
         <section className="grid gap-2">
@@ -669,6 +675,41 @@ function ChoiceLink({
         )}
       </form>
     </section>
+  );
+}
+
+/** Which horizon of growth the goal belongs to, with a way to change it. Optional. */
+function HorizonPicker({ objectiveId, horizon }: { objectiveId: string; horizon: Horizon | null }) {
+  return (
+    // Keyed on the saved value, so the select shows it again after the form resets on save.
+    <form key={horizon ?? "none"} action={setHorizonAction} className="flex flex-wrap items-center gap-2 text-sm">
+      <input type="hidden" name="objectiveId" value={objectiveId} />
+      <span className="text-muted-foreground">
+        {horizon ? "Horizon:" : "Which horizon?"}{" "}
+        <Link href="/strategy/horizons" className="underline">
+          {horizon ? "see the mix" : "what this means"}
+        </Link>
+      </span>
+      <label htmlFor="horizon" className="sr-only">
+        Horizon
+      </label>
+      <select
+        id="horizon"
+        name="horizon"
+        defaultValue={horizon ?? ""}
+        className="h-8 w-full min-w-0 max-w-md rounded-md border bg-background px-2 text-sm"
+      >
+        <option value="">Not tagged</option>
+        {horizons.map((h) => (
+          <option key={h} value={h}>
+            {horizonInfo[h].label} · {horizonInfo[h].hint.toLowerCase()}
+          </option>
+        ))}
+      </select>
+      <Button type="submit" variant="outline" size="sm">
+        {horizon ? "Change" : "Tag"}
+      </Button>
+    </form>
   );
 }
 

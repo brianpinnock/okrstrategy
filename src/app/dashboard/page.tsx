@@ -13,6 +13,7 @@ import { ProgressBar } from "@/components/progress-bar";
 import { currentYear } from "@/lib/cascade";
 import { confidenceSignal, worstSignal } from "@/lib/confidence";
 import { ConfidenceAlert, KindBadge } from "@/components/confidence";
+import { HorizonBadge, HorizonText } from "@/components/horizon";
 import { OBJECTIVE_LIMIT } from "@/lib/focus";
 import { weekProgress } from "@/lib/actions-data";
 import { listKpis } from "@/lib/kpi-data";
@@ -116,6 +117,7 @@ function ObjectiveRow({ o, showOwner }: { o: ActiveObjective; showOwner: boolean
         <span className="font-medium">{o.title}</span>
         <span className="flex shrink-0 items-center gap-1.5">
           {o.kind === "stretch" && <KindBadge kind="stretch" />}
+          <HorizonBadge horizon={o.horizon} />
           <Badge variant="secondary">{o.period}</Badge>
         </span>
       </div>
@@ -255,6 +257,11 @@ async function Focus({
                 >
                   {g.isTopPriority && <Star className="size-3.5 text-amber-500" aria-label="Top priority" />}
                   {g.title}
+                  {g.horizon && (
+                    <span className="text-xs text-muted-foreground">
+                      · <HorizonText horizon={g.horizon} />
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}

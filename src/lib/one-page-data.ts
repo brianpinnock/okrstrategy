@@ -1,5 +1,6 @@
 import "server-only";
 import { currentYear } from "@/lib/cascade";
+import { targetMix } from "@/lib/horizon";
 import { listKpis } from "@/lib/kpi-data";
 import { summarise } from "@/lib/kpi-view";
 import { getIdentity, getStrategy, listObjectives } from "@/lib/okr";
@@ -26,5 +27,6 @@ export async function loadOnePage(s: Scope & { workspaceName: string }): Promise
     elements,
     goals: [...active, ...parked],
     kpis: kpis.map((k) => ({ ...k, summary: summarise(k) })),
+    horizonTarget: targetMix(strategy),
   });
 }

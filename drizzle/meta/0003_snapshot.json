@@ -1,5 +1,5 @@
 {
-  "id": "7460480a-434a-4155-849e-aaf19ad720b4",
+  "id": "2befb100-08f4-4c78-97f1-afd7b050a463",
   "prevId": "c70d1126-0994-4c45-a8a9-8045d7d14ead",
   "version": "7",
   "dialect": "postgresql",
@@ -271,253 +271,6 @@
           "tableTo": "key_result",
           "columnsFrom": [
             "key_result_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.assumption": {
-      "name": "assumption",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "statement": {
-          "name": "statement",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "why": {
-          "name": "why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "element_id": {
-          "name": "element_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "objective_id": {
-          "name": "objective_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "test_plan": {
-          "name": "test_plan",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confidence": {
-          "name": "confidence",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'untested'"
-        },
-        "review_on": {
-          "name": "review_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kpi_id": {
-          "name": "kpi_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tripwire_value": {
-          "name": "tripwire_value",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tripwire_when": {
-          "name": "tripwire_when",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "resolution_note": {
-          "name": "resolution_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resolved_at": {
-          "name": "resolved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_id": {
-          "name": "created_by_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "assumption_workspace_status_idx": {
-          "name": "assumption_workspace_status_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "assumption_kpi_idx": {
-          "name": "assumption_kpi_idx",
-          "columns": [
-            {
-              "expression": "kpi_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "assumption_workspace_id_workspace_id_fk": {
-          "name": "assumption_workspace_id_workspace_id_fk",
-          "tableFrom": "assumption",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "assumption_element_id_strategy_element_id_fk": {
-          "name": "assumption_element_id_strategy_element_id_fk",
-          "tableFrom": "assumption",
-          "tableTo": "strategy_element",
-          "columnsFrom": [
-            "element_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "assumption_objective_id_objective_id_fk": {
-          "name": "assumption_objective_id_objective_id_fk",
-          "tableFrom": "assumption",
-          "tableTo": "objective",
-          "columnsFrom": [
-            "objective_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "assumption_owner_id_user_id_fk": {
-          "name": "assumption_owner_id_user_id_fk",
-          "tableFrom": "assumption",
-          "tableTo": "user",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "assumption_kpi_id_kpi_id_fk": {
-          "name": "assumption_kpi_id_kpi_id_fk",
-          "tableFrom": "assumption",
-          "tableTo": "kpi",
-          "columnsFrom": [
-            "kpi_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "assumption_created_by_id_user_id_fk": {
-          "name": "assumption_created_by_id_user_id_fk",
-          "tableFrom": "assumption",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by_id"
           ],
           "columnsTo": [
             "id"
@@ -2191,6 +1944,12 @@
           "notNull": true,
           "default": "'committed'"
         },
+        "horizon": {
+          "name": "horizon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "impact": {
           "name": "impact",
           "type": "integer",
@@ -2927,6 +2686,24 @@
         "economic_engine_why": {
           "name": "economic_engine_why",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "horizon_core": {
+          "name": "horizon_core",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "horizon_emerging": {
+          "name": "horizon_emerging",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "horizon_options": {
+          "name": "horizon_options",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

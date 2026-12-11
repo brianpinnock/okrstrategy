@@ -10,6 +10,7 @@
  */
 
 import { OBJECTIVE_LIMIT } from "./focus";
+import { type Horizon, type Mix, MIX_TOLERANCE, horizonInfo, horizonMix, mixVerdict, noFutureBets } from "./horizon";
 import { type RiskStatus, riskLevel } from "./risk";
 import { type ElementKind, strategyGaps } from "./strategy";
 
@@ -18,7 +19,7 @@ export const ANNUAL_GOAL_LIMIT = 5;
 /** A diagnosis shorter than this many words rarely says what makes the challenge hard. */
 export const DIAGNOSIS_MIN_WORDS = 15;
 
-export type CheckGroup = "challenge" | "policy" | "plain" | "objectives" | "tradeoffs" | "risks";
+export type CheckGroup = "challenge" | "policy" | "plain" | "objectives" | "horizons" | "tradeoffs" | "risks";
 
 export const checkGroups: Record<CheckGroup, { title: string; hint: string }> = {
   challenge: {
@@ -37,6 +38,10 @@ export const checkGroups: Record<CheckGroup, { title: string; hint: string }> = 
     title: "Has goals that can be done",
     hint: "A few goals, each tied to a choice, each with a way to tell whether it worked.",
   },
+  horizons: {
+    title: "Builds what comes next",
+    hint: "Today's business pays the bills. Some goals should build the next one, and a few should explore.",
+  },
   tradeoffs: {
     title: "Makes trade-offs",
     hint: "Choosing what not to do is what makes a strategy a strategy.",
@@ -47,7 +52,7 @@ export const checkGroups: Record<CheckGroup, { title: string; hint: string }> = 
   },
 };
 
-export const groupOrder: CheckGroup[] = ["challenge", "policy", "plain", "objectives", "tradeoffs", "risks"];
+export const groupOrder: CheckGroup[] = ["challenge", "policy", "plain", "objectives", "horizons", "tradeoffs", "risks"];
 
 export type CheckItem = { label: string; href?: string };
 
@@ -85,7 +90,10 @@ export type CheckInput = {
     parentId: string | null;
     keyResultCount: number;
     team: { id: string; name: string } | null;
+    horizon: Horizon | null;
   }[];
+  /** The target mix across the horizons. */
+  horizonTarget: Mix;
   /** Not doing entries, with the period they were parked in. */
   notDoing: { period: string }[];
   /** Risks of every status. */
@@ -406,6 +414,56 @@ export function checkStrategy(input: CheckInput): StrategyCheck[] {
     });
   }
 
+  /* ---- Builds what comes next ---- */
+  const currentGoals = [...annualThisYear, ...thisQuarter];
+  if (currentGoals.length > 0) {
+    const asMix = (list: typeof goals) => horizonMix(list.map((g) => ({ horizon: g.horizon, progress: 0 })));
+    const all = asMix(currentGoals);
+    const seeHorizons = { label: "See the horizons", href: "/strategy/horizons" };
+    const noFuture = noFutureBets(all);
+    add({
+      id: "horizon-future",
+      group: "horizons",
+      ok: !noFuture,
+      severity: "warning",
+      title: noFuture
+        ? all.untagged === all.total
+          ? "No current goal is tagged with a horizon"
+          : "No current goal is tagged Emerging or Options"
+        : "Some current goals build or explore what comes next",
+      detail: noFuture
+        ? "If every goal defends today's business, nobody is building the next one. Tag each goal Core, Emerging or Options, and make room for at least one beyond Core."
+        : undefined,
+      fix: noFuture ? seeHorizons : undefined,
+    });
+    const offTarget = (
+      [
+        [`Annual goals ${year}`, annualThisYear],
+        [`Objectives ${quarter}`, thisQuarter],
+      ] as const
+    )
+      .map(([label, list]) => ({ label, verdict: mixVerdict(asMix(list), input.horizonTarget) }))
+      .filter((v) => v.verdict.tone === "off");
+    if (!noFuture) {
+      add({
+        id: "horizon-mix",
+        group: "horizons",
+        ok: offTarget.length === 0,
+        severity: "warning",
+        title:
+          offTarget.length === 0
+            ? `The horizon mix is within ${MIX_TOLERANCE} points of target`
+            : `The horizon mix is more than ${MIX_TOLERANCE} points off target`,
+        detail:
+          offTarget.length === 0
+            ? undefined
+            : "Either the goals or the target need a second look. The target is a choice, not a law.",
+        items: offTarget.map((v) => ({ label: `${v.label}: ${v.verdict.text}`, href: "/strategy/horizons" })),
+        fix: offTarget.length === 0 ? undefined : seeHorizons,
+      });
+    }
+  }
+
   /* ---- Makes trade-offs ---- */
   const parkedNow = input.notDoing.filter((n) => n.period === quarter || n.period.startsWith(year)).length;
   add({
@@ -526,10 +584,11 @@ export function strategyReviewInput(input: CheckInput): string {
     for (const e of input.elements.filter((x) => x.kind === kind)) lines.push(`${label}: ${e.text}`);
   }
   for (const g of input.goals.filter((x) => x.level === "annual" && x.period === input.year)) {
-    lines.push(`Annual goal ${input.year}: ${g.title}`);
+    lines.push(`Annual goal ${input.year}${g.horizon ? ` (${horizonInfo[g.horizon].label})` : ""}: ${g.title}`);
   }
   for (const g of input.goals.filter((x) => x.level === "quarterly" && x.period === input.quarter)) {
-    lines.push(`Objective ${input.quarter}${g.team ? ` (${g.team.name})` : ""}: ${g.title}`);
+    const tags = [g.team?.name, g.horizon ? horizonInfo[g.horizon].label : null].filter(Boolean).join(", ");
+    lines.push(`Objective ${input.quarter}${tags ? ` (${tags})` : ""}: ${g.title}`);
   }
   lines.push(`Not doing entries this year: ${input.notDoing.filter((n) => n.period.startsWith(input.year)).length}`);
   return lines.join("\n");

@@ -22,6 +22,13 @@
       "when": 1797007435782,
       "tag": "0002_decision_log",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797008090013,
+      "tag": "0003_horizons",
+      "breakpoints": true
     }
   ]
 }

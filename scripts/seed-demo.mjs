@@ -187,8 +187,8 @@ try {
         .returning();
       return row.id;
     };
-    const serviceGoal = await goal({ level: "annual", period: String(year), title: "Make service the heart of the business", choiceId: plan });
-    const capacityGoal = await goal({ level: "annual", period: String(year), title: "Run every workshop at full, profitable capacity", choiceId: sameDay, kpiId: profitKpi });
+    const serviceGoal = await goal({ level: "annual", period: String(year), title: "Make service the heart of the business", choiceId: plan, horizon: "emerging" });
+    const capacityGoal = await goal({ level: "annual", period: String(year), title: "Run every workshop at full, profitable capacity", choiceId: sameDay, kpiId: profitKpi, horizon: "core" });
 
     const keyResults = async (objectiveId, krs) => {
       for (const kr of krs) {
@@ -221,19 +221,20 @@ try {
       }
     };
 
-    const fast = await goal({ title: "Fix most bikes the same day", period: quarter, teamId: workshop.id, owner: ama, parentId: capacityGoal, kpiId: sameDayKpi, isTopPriority: true });
+    const fast = await goal({ title: "Fix most bikes the same day", period: quarter, teamId: workshop.id, owner: ama, parentId: capacityGoal, kpiId: sameDayKpi, isTopPriority: true, horizon: "core" });
     await keyResults(fast, [
       { title: "Repairs finished the same day", start: 52, target: 80, unit: "%", by: ama, history: [[55, 8], [58, 8], [61, 7], [60, 7], [63, 6], [59, 5, "Two mechanics off sick"], [57, 4, "Parts delay on e-bike motors"]] },
       { title: "Average wait for a repair", start: 3, target: 1, unit: "days", by: ama, history: [[2.8, 7], [2.5, 7], [2.2, 7], [2, 7], [1.8, 7], [1.9, 6], [2.1, 5]] },
       { title: "Common parts in stock every morning", start: 70, target: 95, unit: "%", by: ama, history: [[74, 8], [80, 8], [85, 8], [88, 8], [90, 8], [89, 7], [86, 6, "Supplier switched couriers"]] },
     ]);
 
-    const launch = await goal({ title: "Launch the service plan", period: quarter, teamId: growth.id, owner: leo, parentId: serviceGoal, kpiId: planKpi, kind: "stretch", isTopPriority: true });
+    const launch = await goal({ title: "Launch the service plan", period: quarter, teamId: growth.id, owner: leo, parentId: serviceGoal, kpiId: planKpi, kind: "stretch", isTopPriority: true, horizon: "emerging" });
     await keyResults(launch, [
       { title: "Service-plan members", start: 0, target: 300, unit: "members", by: leo, history: [[12, 6], [30, 6], [51, 7], [74, 7], [98, 8], [121, 8], [140, 8], [163, 8, "Referral offer is working"]] },
       { title: "Members who cancel in their first month", start: 10, target: 3, unit: "%", by: leo, history: [[9, 6], [7, 6], [6, 7], [5, 7], [4.5, 8]] },
     ]);
 
+    // Left without a horizon, so there is one to tag.
     const second = await goal({ title: "Open the second workshop", period: quarter, owner: me, parentId: capacityGoal, isTopPriority: true });
     await keyResults(second, [
       { title: "Fit-out complete", start: 0, target: 100, unit: "%", history: [[10, 8], [25, 8], [40, 7], [55, 7], [70, 7], [80, 7]] },
@@ -248,6 +249,7 @@ try {
         title: "Offer fleet servicing to local delivery firms",
         period: `${q === 4 ? year + 1 : year}-Q${q === 4 ? 1 : q + 1}`,
         status: "candidate",
+        horizon: "options",
         impact: 8,
         confidence: 6,
         effort: 5,

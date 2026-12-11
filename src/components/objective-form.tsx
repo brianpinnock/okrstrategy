@@ -11,6 +11,7 @@ import { Field } from "@/components/field";
 import { ScoreFields } from "@/components/score-fields";
 import { type Level, levelLabel } from "@/lib/cascade";
 import { kindHint, kindLabel } from "@/lib/confidence";
+import { horizonInfo, horizons } from "@/lib/horizon";
 import { KEY_RESULT_LIMIT } from "@/lib/focus";
 import {
   createCandidateAction,
@@ -175,6 +176,24 @@ export function ObjectiveForm({
             ))}
           </div>
         </fieldset>
+        <div className="grid gap-1.5">
+          <label htmlFor="horizon" className="text-sm font-medium">
+            Horizon (optional)
+          </label>
+          <select
+            id="horizon"
+            name="horizon"
+            defaultValue={state.values?.horizon ?? ""}
+            className="h-8 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
+          >
+            <option value="">Not tagged</option>
+            {horizons.map((h) => (
+              <option key={h} value={h}>
+                {horizonInfo[h].label} · {horizonInfo[h].hint.toLowerCase()}
+              </option>
+            ))}
+          </select>
+        </div>
         <Field
           name="title"
           label={level === "annual" ? "Annual goal" : "Objective"}

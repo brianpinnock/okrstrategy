@@ -50,6 +50,13 @@
       "when": 1796936026814,
       "tag": "0006_close_review",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796967909861,
+      "tag": "0007_kpis",
+      "breakpoints": true
     }
   ]
 }

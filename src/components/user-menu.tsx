@@ -30,6 +30,9 @@ export async function UserMenu() {
         <Link href="/risks" className="hover:underline">
           Risks
         </Link>
+        <Link href="/assumptions" className="hover:underline">
+          Assumptions
+        </Link>
         <Link href="/decisions" className="hover:underline">
           Decisions
         </Link>

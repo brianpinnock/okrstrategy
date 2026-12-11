@@ -5,6 +5,7 @@ import { Star, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
+import { openAssumptionCounts } from "@/lib/assumption-data";
 import { buildCascade, currentYear } from "@/lib/cascade";
 import { HorizonBadge, VerdictLine } from "@/components/horizon";
 import { type Horizon, type Mix, horizonMix, mixLine, mixVerdict, targetMix } from "@/lib/horizon";
@@ -73,10 +74,13 @@ function ElementList({
   label,
   items,
   count,
+  assumptions,
 }: {
   label: string;
   items: { id: string; text: string }[];
   count: (id: string) => number;
+  /** Open assumptions behind each choice, shown as a link to them. */
+  assumptions?: Map<string, number>;
 }) {
   if (items.length === 0) return null;
   return (
@@ -87,15 +91,31 @@ function ElementList({
           const n = count(item.id);
           return (
             <li key={item.id} className="flex items-start justify-between gap-3">
-              <span>{item.text}</span>
-              <span className={n === 0 ? "shrink-0 text-xs text-amber-700 dark:text-amber-400" : "shrink-0 text-xs text-muted-foreground"}>
-                {n === 0 ? "no goals" : `${n} goal${n === 1 ? "" : "s"}`}
+              <span className="min-w-0">{item.text}</span>
+              <span className="flex shrink-0 flex-col items-end text-xs">
+                <span className={n === 0 ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}>
+                  {n === 0 ? "no goals" : `${n} goal${n === 1 ? "" : "s"}`}
+                </span>
+                {assumptions && <AssumptionLink elementId={item.id} count={assumptions.get(item.id) ?? 0} />}
               </span>
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+/** The open assumptions behind one choice, or a prompt to write the first. */
+function AssumptionLink({ elementId, count }: { elementId: string; count: number }) {
+  return count > 0 ? (
+    <Link href={`/assumptions?element=${elementId}`} className="text-muted-foreground underline">
+      {count} assumption{count === 1 ? "" : "s"}
+    </Link>
+  ) : (
+    <Link href={`/assumptions/new?element=${elementId}`} className="text-muted-foreground underline">
+      add assumption
+    </Link>
   );
 }
 
@@ -137,10 +157,11 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 async function Cascade() {
   const user = await requireCurrent();
-  const [{ identity, values }, goals, { strategy, elements }] = await Promise.all([
+  const [{ identity, values }, goals, { strategy, elements }, assumptionCounts] = await Promise.all([
     getIdentity(user),
     listCascadeGoals(user),
     getStrategy(user),
+    openAssumptionCounts(user),
   ]);
   const { cascade, unlinked } = buildCascade(goals);
   const { unservedChoices, goalsWithoutChoice } = strategyGaps(elements, goals);
@@ -212,9 +233,27 @@ async function Cascade() {
               <Block label="Winning aspiration" text={strategy?.aspiration} />
               <div className="grid gap-3 sm:grid-cols-2">
                 {(["where_to_play", "how_to_win", "capability", "management_system"] as const).map((kind) => (
-                  <ElementList key={kind} label={elementKinds[kind].label} items={byKind(kind)} count={goalsServing} />
+                  <ElementList
+                    key={kind}
+                    label={elementKinds[kind].label}
+                    items={byKind(kind)}
+                    count={goalsServing}
+                    assumptions={kind === "where_to_play" || kind === "how_to_win" ? assumptionCounts.byElement : undefined}
+                  />
                 ))}
               </div>
+              <p className="text-sm">
+                <Link href="/assumptions" className="underline">
+                  {assumptionCounts.total === 0
+                    ? "What would have to be true?"
+                    : `${assumptionCounts.total} open assumption${assumptionCounts.total === 1 ? "" : "s"}`}
+                </Link>{" "}
+                <span className="text-muted-foreground">
+                  {assumptionCounts.total === 0
+                    ? "List the assumptions behind these choices, and test the shakiest first."
+                    : "behind this strategy"}
+                </span>
+              </p>
               <Credit>After A.G. Lafley and Roger Martin, Playing to Win (2013)</Credit>
             </div>
 

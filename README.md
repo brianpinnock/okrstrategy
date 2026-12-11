@@ -20,6 +20,8 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 
 - Create an account and sign in (email and password).
 - **Workspaces:** everyone starts with a personal workspace and can create more. Invite people with a single-use link (valid 7 days, nothing is emailed: you send it). Members share the strategy, goals and KPIs; weekly plans stay personal. Owners and admins manage people and settings; a workspace always keeps at least one owner. Switch workspaces from the Workspace page.
+- **Teams:** group people into teams inside a workspace, with leads who can manage their team. Every goal and KPI has an owner and belongs to a team or to the whole workspace. Focus limits and the top priority apply per team, so each team gets its own five slots a quarter; the dashboard has a tab for each team.
+- **Workload:** the People page shows, for each person, the active objectives they own this quarter, the KPIs they own and their open actions this week, and flags anyone owning more than three active objectives.
 - Every objective starts as a **candidate**, scored 1–10 for impact, confidence and effort and ranked by impact × confidence ÷ effort. Only scored candidates can be activated.
 - **Focus limits:** five active objectives per quarter and five key results per objective. Going over asks for a reason, which is kept with the objective.
 - **Top priority:** pick one objective per quarter. It sits above everything else on the dashboard.
@@ -80,9 +82,9 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 - [x] Strategy cascade: purpose, values, long-term goal, annual goals and quarterly objectives
 - [x] Strategy core: diagnosis, guiding policy, strategic choices, economic engine and momentum loop
 - [x] Weekly actions: a Monday plan and Friday wins
-- [ ] Workload view across people (after teams)
+- [x] Workload view across people
 - [x] KPIs with targets, thresholds and trend charts (owners come with teams)
-- [ ] Teams, shared objectives and alignment
+- [x] Workspaces, teams, owners and per-team focus limits
 - [x] Draft OKRs from a goal with Grok
 - [x] Check draft OKRs, with rules and with Grok
 - [ ] Summarise KPI trends and check-ins with Grok

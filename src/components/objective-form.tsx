@@ -24,6 +24,7 @@ const emptyRow: KeyResultRow = { title: "", startValue: "0", targetValue: "", un
 
 export type AnnualGoalOption = { id: string; title: string; period: string; status: string };
 export type ChoiceOption = { id: string; label: string };
+export type PersonOption = { id: string; name: string };
 
 export function ObjectiveForm({
   defaultPeriod,
@@ -32,6 +33,10 @@ export function ObjectiveForm({
   defaultParentId,
   annualGoals,
   choices,
+  teams,
+  members,
+  defaultTeamId,
+  currentUserId,
   grokEnabled,
 }: {
   defaultPeriod: string;
@@ -40,6 +45,10 @@ export function ObjectiveForm({
   defaultParentId?: string;
   annualGoals: AnnualGoalOption[];
   choices: ChoiceOption[];
+  teams: PersonOption[];
+  members: PersonOption[];
+  defaultTeamId?: string;
+  currentUserId: string;
   grokEnabled: boolean;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createCandidateAction, {});
@@ -235,6 +244,42 @@ export function ObjectiveForm({
                 No annual goals yet. Add one so quarterly objectives have something to support.
               </span>
             )}
+          </div>
+        )}
+        {(teams.length > 0 || members.length > 1) && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="teamId">Team</Label>
+              <select
+                id="teamId"
+                name="teamId"
+                defaultValue={state.values?.teamId ?? defaultTeamId ?? ""}
+                className="h-9 rounded-md border bg-transparent px-3 text-sm"
+              >
+                <option value="">Whole workspace</option>
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-muted-foreground">Each team has its own five slots a quarter.</span>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="ownerId">Owner</Label>
+              <select
+                id="ownerId"
+                name="ownerId"
+                defaultValue={state.values?.ownerId ?? currentUserId}
+                className="h-9 rounded-md border bg-transparent px-3 text-sm"
+              >
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         )}
         <Field

@@ -17,6 +17,8 @@ export type KpiFormValues = {
   frequency: "weekly" | "monthly" | "quarterly";
   elementId: string;
   isEngine: boolean;
+  teamId: string;
+  ownerId: string;
 };
 
 export type ElementOption = { id: string; group: string; text: string };
@@ -28,10 +30,16 @@ export function KpiForm({
   initial,
   elements,
   engine,
+  teams,
+  members,
+  currentUserId,
 }: {
   kpiId?: string;
   initial?: KpiFormValues;
   elements: ElementOption[];
+  teams: { id: string; name: string }[];
+  members: { id: string; name: string }[];
+  currentUserId: string;
   /** The economic engine's denominator, if the strategy has one. */
   engine: string | null;
 }) {
@@ -123,6 +131,31 @@ export function KpiForm({
           ))}
         </select>
       </div>
+      {(teams.length > 0 || members.length > 1) && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="kpi-teamId">Team</Label>
+            <select id="kpi-teamId" name="teamId" defaultValue={value("teamId")} className={select}>
+              <option value="">Whole workspace</option>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="kpi-ownerId">Owner</Label>
+            <select id="kpi-ownerId" name="ownerId" defaultValue={value("ownerId") || currentUserId} className={select}>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
       {engine && (
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" name="isEngine" defaultChecked={isEngine} className="mt-0.5" />

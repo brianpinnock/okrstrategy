@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { periodMatchesLevel } from "@/lib/cascade";
-import { KEY_RESULT_LIMIT } from "@/lib/focus";
+import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT } from "@/lib/focus";
 import { type ElementKind, elementKinds } from "@/lib/strategy";
 import { draftOkr, grokEnabled, reviewOkr, type OkrDraft, type OkrReview } from "@/lib/grok";
 import * as okr from "@/lib/okr";
@@ -58,7 +58,9 @@ function invalid(error: z.ZodError, formData: FormData): FormState {
 
 /** Refreshes every page that lists goals, plus the goal's own page. */
 function refresh(objectiveId?: string) {
-  for (const path of ["/dashboard", "/candidates", "/not-doing", "/strategy", "/review"]) revalidatePath(path);
+  for (const path of ["/dashboard", "/candidates", "/not-doing", "/strategy", "/review", "/people"]) {
+    revalidatePath(path);
+  }
   if (objectiveId) revalidatePath(`/objectives/${objectiveId}`);
 }
 
@@ -87,6 +89,8 @@ const candidateSchema = z
     kind: z.enum(["committed", "stretch"]).default("committed"),
     parentId: maybeText,
     choiceId: maybeText,
+    teamId: maybeText,
+    ownerId: maybeText,
     period: anyPeriod,
     impact: score("impact"),
     confidence: score("confidence"),
@@ -137,7 +141,9 @@ export async function createCandidateAction(
   }
 
   const id = await okr.createCandidate(user, parsed.data, keyResults.data);
-  if (!id) return { error: "Pick a goal or choice from the list", values: submittedValues(formData) };
+  if (!id) {
+    return { error: "Pick the goal, choice, team and owner from the lists", values: submittedValues(formData) };
+  }
   refresh();
   redirect(`/objectives/${id}`);
 }
@@ -302,6 +308,23 @@ export async function setChoiceAction(formData: FormData) {
   const choiceId = String(formData.get("choiceId") ?? "") || null;
   await okr.setChoice(user, id, choiceId);
   refresh(id);
+}
+
+export async function setOwnershipAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  const id = String(formData.get("objectiveId") ?? "");
+  const ownerId = String(formData.get("ownerId") ?? "");
+  const teamId = String(formData.get("teamId") ?? "") || null;
+  const result = await okr.setOwnership(user, id, { ownerId, teamId });
+  if (result === "team-full") {
+    return {
+      error: `That team already has ${OBJECTIVE_LIMIT} active objectives this quarter. Park one there first, or keep this where it is.`,
+    };
+  }
+  if (result !== "ok") return { error: "Pick a team and an owner from the lists" };
+  refresh(id);
+  revalidatePath("/people");
+  return { savedAt: Date.now() };
 }
 
 /* ---------- Strategy core ---------- */

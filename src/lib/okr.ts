@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import type { Scope } from "@/lib/scope";
 import {
@@ -15,6 +15,15 @@ import {
 import { type ElementKind, type ElementRow, linkableKinds, planElementChanges } from "@/lib/strategy";
 import { type Level, periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT, activationCheck, candidateScore } from "@/lib/focus";
+import { memberOfWorkspace, teamInWorkspace } from "@/lib/team-data";
+
+/** Goals of one team, or (null) of the workspace as a whole. Focus limits apply per team. */
+const ofTeam = (teamId: string | null) => (teamId ? eq(objective.teamId, teamId) : isNull(objective.teamId));
+
+const ownerAndTeam = {
+  owner: { columns: { id: true, name: true } },
+  team: { columns: { id: true, name: true } },
+} as const;
 
 /**
  * Data access for OKRs. Every function takes a Scope (who is acting, in which workspace) and
@@ -31,6 +40,7 @@ export async function listObjectives(s: Scope, status: Status = "active") {
     where: and(eq(objective.workspaceId, s.workspaceId), eq(objective.status, status)),
     orderBy: [desc(objective.period), desc(objective.isTopPriority), desc(objective.createdAt)],
     with: {
+      ...ownerAndTeam,
       keyResults: {
         with: {
           checkIns: { columns: { confidence: true }, orderBy: [desc(checkIn.createdAt)], limit: 2 },
@@ -66,6 +76,7 @@ export async function getObjective(s: Scope, objectiveId: string) {
       parent: { columns: { id: true, title: true, period: true, status: true } },
       choice: { columns: { id: true, kind: true, text: true } },
       kpi: { columns: { id: true, name: true } },
+      ...ownerAndTeam,
       children: {
         where: ne(objective.status, "parked"),
         columns: { id: true, title: true, period: true, status: true },
@@ -218,7 +229,7 @@ export async function listCascadeGoals(s: Scope) {
   return db.query.objective.findMany({
     where: and(eq(objective.workspaceId, s.workspaceId), eq(objective.status, "active")),
     orderBy: [desc(objective.isTopPriority), objective.createdAt],
-    with: { keyResults: true },
+    with: { keyResults: true, ...ownerAndTeam },
   });
 }
 
@@ -256,12 +267,13 @@ export async function setParent(s: Scope, objectiveId: string, parentId: string 
 }
 
 /** Active objectives in one quarter, for the limit and the "What does this replace?" question. */
-export async function activeInPeriod(s: Scope, period: string, exceptId?: string) {
+export async function activeInPeriod(s: Scope, period: string, teamId: string | null, exceptId?: string) {
   return db.query.objective.findMany({
     where: and(
       eq(objective.workspaceId, s.workspaceId),
       eq(objective.status, "active"),
       eq(objective.period, period),
+      ofTeam(teamId),
       exceptId ? ne(objective.id, exceptId) : undefined,
     ),
     columns: { id: true, title: true, isTopPriority: true },
@@ -289,6 +301,8 @@ export async function createCandidate(
     kind: "committed" | "stretch";
     parentId: string | null;
     choiceId: string | null;
+    teamId: string | null;
+    ownerId: string | null;
     period: string;
     impact: number;
     confidence: number;
@@ -300,10 +314,13 @@ export async function createCandidate(
     data.level === "annual" ? { ...data, parentId: null } : { ...data, choiceId: null };
   if (!(await validParent(s, data.parentId))) return null;
   if (!(await validChoice(s, data.choiceId))) return null;
+  if (!(await teamInWorkspace(s.workspaceId, data.teamId))) return null;
+  const ownerId = data.ownerId ?? s.userId;
+  if (!(await memberOfWorkspace(s.workspaceId, ownerId))) return null;
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(objective)
-      .values({ ownerId: s.userId, workspaceId: s.workspaceId, status: "candidate", ...data })
+      .values({ ...data, ownerId, workspaceId: s.workspaceId, status: "candidate" })
       .returning({ id: objective.id });
     if (keyResults.length > 0) {
       await tx.insert(keyResult).values(
@@ -373,6 +390,7 @@ export async function activateCandidate(
       status: true,
       title: true,
       level: true,
+      teamId: true,
       impact: true,
       confidence: true,
       effort: true,
@@ -394,7 +412,7 @@ export async function activateCandidate(
     };
   }
 
-  const running = await activeInPeriod(s, input.period);
+  const running = await activeInPeriod(s, input.period, candidate.teamId);
   const replaced = running.find((o) => o.id === input.replaces) ?? null;
   if (input.replaces && input.replaces !== "none" && !replaced) {
     return { ok: false, error: "The objective you picked to replace isn't active in that quarter" };
@@ -524,14 +542,16 @@ export async function reviewPeriods(s: Scope) {
 export async function setTopPriority(s: Scope, objectiveId: string) {
   const target = await db.query.objective.findFirst({
     where: owned(s, objectiveId),
-    columns: { status: true, period: true },
+    columns: { status: true, period: true, teamId: true },
   });
   if (!target || target.status !== "active") return false;
   await db.transaction(async (tx) => {
     await tx
       .update(objective)
       .set({ isTopPriority: false })
-      .where(and(eq(objective.workspaceId, s.workspaceId), eq(objective.period, target.period)));
+      .where(
+        and(eq(objective.workspaceId, s.workspaceId), eq(objective.period, target.period), ofTeam(target.teamId)),
+      );
     await tx.update(objective).set({ isTopPriority: true }).where(owned(s, objectiveId));
   });
   return true;
@@ -615,4 +635,36 @@ export async function addCheckIn(
       .where(eq(keyResult.id, keyResultId));
   });
   return row.objectiveId;
+}
+
+export type OwnershipResult = "ok" | "not-found" | "bad-input" | "team-full";
+
+/**
+ * Changes who owns a goal and which team it belongs to. Moving an active
+ * quarterly objective into a team that is already at its limit is refused:
+ * park something there first.
+ */
+export async function setOwnership(
+  s: Scope,
+  objectiveId: string,
+  data: { ownerId: string; teamId: string | null },
+): Promise<OwnershipResult> {
+  const goal = await db.query.objective.findFirst({
+    where: owned(s, objectiveId),
+    columns: { status: true, level: true, period: true, teamId: true, isTopPriority: true },
+  });
+  if (!goal) return "not-found";
+  if (!(await teamInWorkspace(s.workspaceId, data.teamId))) return "bad-input";
+  if (!(await memberOfWorkspace(s.workspaceId, data.ownerId))) return "bad-input";
+  const moving = goal.teamId !== data.teamId;
+  if (moving && goal.status === "active" && goal.level === "quarterly") {
+    const there = await activeInPeriod(s, goal.period, data.teamId);
+    if (there.length >= OBJECTIVE_LIMIT) return "team-full";
+  }
+  await db
+    .update(objective)
+    // A top priority doesn't carry over to another team, where one may already be set.
+    .set({ ...data, ...(moving ? { isTopPriority: false } : {}) })
+    .where(owned(s, objectiveId));
+  return "ok";
 }

@@ -21,6 +21,9 @@ import { ConfidenceAlert, ConfidenceSparkline, KindBadge } from "@/components/co
 import { keyResultProgress, objectiveProgress } from "@/lib/progress";
 import { requireCurrent } from "@/lib/session";
 import { kpiOptions } from "@/lib/kpi-data";
+import { teamOptions } from "@/lib/team-data";
+import { memberOptions } from "@/lib/workspace-data";
+import { OwnershipForm } from "@/components/ownership-form";
 import { setObjectiveKpiAction } from "@/app/kpis/actions";
 import {
   deleteObjectiveAction,
@@ -81,12 +84,13 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
     objective.level === "annual" ? strategyChoiceOptions(user) : [],
     objective.status === "closed" ? [] : kpiOptions(user),
   ]);
+  const [members, teams] = await Promise.all([memberOptions(user.workspaceId), teamOptions(user.workspaceId)]);
   const score = candidateScore(objective);
 
   // Ask the activation questions we already know about up front.
   let activation: ActivateState = {};
   if (objective.status === "candidate") {
-    const running = await activeInPeriod(user, objective.period);
+    const running = await activeInPeriod(user, objective.period, objective.teamId);
     const check = activationCheck({
       period: objective.period,
       activeCount: running.length,
@@ -119,6 +123,19 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
           )}
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">{objective.title}</h1>
+        {objective.status === "closed" ? (
+          <p className="text-sm text-muted-foreground">
+            Owned by {objective.owner.name} · {objective.team?.name ?? "Whole workspace"}
+          </p>
+        ) : (
+          <OwnershipForm
+            objectiveId={objective.id}
+            ownerId={objective.ownerId}
+            teamId={objective.teamId}
+            members={members}
+            teams={teams}
+          />
+        )}
         {objective.description && (
           <p className="text-muted-foreground">{objective.description}</p>
         )}
@@ -249,7 +266,7 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
           <input type="hidden" name="objectiveId" value={objective.id} />
           <Button type="submit" variant="outline" size="sm">
             <Star data-icon="inline-start" />
-            Make this the top priority for {objective.period}
+            Make this the top priority for {objective.team ? `${objective.team.name} in ` : ""}{objective.period}
           </Button>
         </form>
       )}

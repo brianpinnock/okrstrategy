@@ -114,6 +114,10 @@ async function KpiList({
                     {k.target !== null && <span>Target {formatKpiValue(k.target, k.unit)}</span>}
                     <KpiTrend trend={k.summary.trend} direction={k.direction} />
                     <span>{frequencyLabel[k.frequency]}</span>
+                    <span>
+                      {k.owner.name}
+                      {k.team && ` · ${k.team.name}`}
+                    </span>
                   </div>
                   {(k.element || k.objectives.length > 0) && (
                     <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">

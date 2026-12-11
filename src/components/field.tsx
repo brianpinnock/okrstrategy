@@ -10,8 +10,8 @@ type FieldProps = {
 } & React.InputHTMLAttributes<HTMLInputElement>;
 
 /** A labelled input with its validation message underneath. */
-export function Field({ name, label, errors, multiline, className, ...props }: FieldProps) {
-  const id = `field-${name}`;
+export function Field({ name, label, errors, multiline, className, id: idProp, ...props }: FieldProps) {
+  const id = idProp ?? `field-${name}`;
   const errorId = `${id}-error`;
   const invalid = Boolean(errors?.length);
   return (

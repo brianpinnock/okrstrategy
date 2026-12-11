@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import type { Scope } from "@/lib/scope";
 import { action, checkIn, keyResult, objective, weekReview } from "@/db/schema";
+import { memberOfWorkspace } from "@/lib/team-data";
 import { ACTION_LIMIT, shiftWeek } from "@/lib/week";
 
 /**
@@ -92,6 +93,19 @@ export async function addAction(
   if (open >= ACTION_LIMIT) return "limit";
   await db.insert(action).values({ ownerId: s.userId, workspaceId: s.workspaceId, ...data, position: open });
   return "added";
+}
+
+/**
+ * Adds an action to another member's week, as in a team meeting where
+ * commitments are written down for everyone. Same rules as their own.
+ */
+export async function addActionFor(
+  s: Scope,
+  ownerId: string,
+  data: { week: string; text: string; keyResultId: string | null },
+): Promise<AddActionResult | "bad-owner"> {
+  if (!(await memberOfWorkspace(s.workspaceId, ownerId))) return "bad-owner";
+  return addAction({ userId: ownerId, workspaceId: s.workspaceId }, data);
 }
 
 const ownedAction = (s: Scope, id: string) => and(eq(action.id, id), mine(s));

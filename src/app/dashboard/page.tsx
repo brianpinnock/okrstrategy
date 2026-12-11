@@ -191,16 +191,21 @@ async function Focus({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight">
           This quarter{scopeName && <span className="text-muted-foreground"> · {scopeName}</span>}
         </h1>
-        <Link
-          href={`/objectives/new?team=${teamId ?? "workspace"}`}
-          className={buttonVariants()}
-        >
-          Add candidate
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/meeting?team=${teamId ?? "workspace"}`} className={buttonVariants({ variant: "outline" })}>
+            Weekly meeting
+          </Link>
+          <Link
+            href={`/objectives/new?team=${teamId ?? "workspace"}`}
+            className={buttonVariants()}
+          >
+            Add candidate
+          </Link>
+        </div>
       </div>
       <TeamTabs teams={teams} scope={scope} mine={mine} />
       {top ? (

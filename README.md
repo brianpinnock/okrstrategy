@@ -38,6 +38,7 @@ TypeScript · Next.js · Drizzle ORM · PostgreSQL (PGlite on a laptop) · Bette
 - Add measurable key results with a start, target and unit. Targets can go up or down.
 - Check in on a key result with the new value, a confidence score from 1 to 10 and a note.
 - Progress is calculated for every key result and objective.
+- **One-page strategy:** the whole plan on one page, read from the top down: why you exist, where you are heading and what you stand for; the challenge, your approach and your choices; this year's goals, this quarter's objectives by team (with progress and confidence warnings) and the KPIs that tell you it is working; then what you have chosen not to do. It fills itself from everything else, prints on one A4 landscape sheet (or saves as PDF), and downloads as a CSV for spreadsheets. The idea of a strategy on a single page is an old one (Verne Harnish, the OGSM tradition); this layout is our own.
 - **KPI brief:** on the KPIs page, Grok writes a short read on every KPI's trend for your review: what needs attention, what is going well and up to three things worth discussing. The brief is saved and shared with the workspace, each KPI's page shows its own line from it, and both say when readings have changed since it was written.
 - **Check-in brief:** on the dashboard, Grok reads the quarter's check-ins for the team you are looking at (progress against how far through the quarter it is, confidence trends and notes) and marks each objective On track, At risk, Off track or Not enough check-ins, with up to three things to discuss at the check-in meeting. Each team has its own saved brief; each objective's page shows its own line, and both say when check-ins have changed since.
 - **Draft with Grok:** describe a goal in plain words and Grok drafts the objective and 2–4 key results for you to edit before saving.
@@ -126,6 +127,9 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 - [x] Summarise KPI trends with Grok
 - [x] Summarise key result check-ins with Grok
 - [x] PostgreSQL and a Docker image for self-hosting
+- [x] One-page strategy, printable and exportable
+- [ ] Strategy check, pre-mortems and a risk list
+- [ ] Decision log
 
 ## Contributing
 

@@ -62,6 +62,8 @@ const kpiSchema = z
     threshold: optionalNumber("The threshold"),
     frequency: z.enum(["weekly", "monthly", "quarterly"], { error: "Choose how often to read it" }),
     elementId: text(100),
+    teamId: text(100),
+    ownerId: text(100),
     isEngine: z
       .string()
       .optional()
@@ -86,7 +88,9 @@ export async function saveKpiAction(_prev: FormState, formData: FormData): Promi
     return { savedAt: Date.now() };
   }
   const newId = await kpis.createKpi(user, parsed.data);
-  if (!newId) return { error: "Pick a strategy element from the list", values: submittedValues(formData) };
+  if (!newId) {
+    return { error: "Pick the strategy element, team and owner from the lists", values: submittedValues(formData) };
+  }
   refresh(newId);
   redirect(`/kpis/${newId}`);
 }

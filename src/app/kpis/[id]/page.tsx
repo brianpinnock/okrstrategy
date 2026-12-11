@@ -13,6 +13,8 @@ import { elementOptions, getKpi } from "@/lib/kpi-data";
 import { summarise } from "@/lib/kpi-view";
 import { getStrategy } from "@/lib/okr";
 import { requireCurrent } from "@/lib/session";
+import { teamOptions } from "@/lib/team-data";
+import { memberOptions } from "@/lib/workspace-data";
 import { elementKinds } from "@/lib/strategy";
 import { archiveKpiAction, deleteKpiAction, deleteReadingAction } from "../actions";
 
@@ -38,10 +40,12 @@ const objectiveStatus = { candidate: "Candidate", active: "Active", parked: "Not
 
 async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
   const [user, { id }] = await Promise.all([requireCurrent(), params]);
-  const [k, elements, { strategy }] = await Promise.all([
+  const [k, elements, { strategy }, teams, members] = await Promise.all([
     getKpi(user, id),
     elementOptions(user),
     getStrategy(user),
+    teamOptions(user.workspaceId),
+    memberOptions(user.workspaceId),
   ]);
   if (!k) notFound();
   const summary = summarise(k);
@@ -68,7 +72,9 @@ async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
         <p className="text-sm text-muted-foreground">
           {k.target !== null ? `Target ${formatKpiValue(k.target, k.unit)}` : "No target set"}
           {k.threshold !== null && ` · threshold ${formatKpiValue(k.threshold, k.unit)}`} ·{" "}
-          {directionLabel[k.direction].toLowerCase()} · read {frequencyLabel[k.frequency].toLowerCase()}
+          {directionLabel[k.direction].toLowerCase()} · read {frequencyLabel[k.frequency].toLowerCase()} · owned
+          by {k.owner.name}
+          {k.team && ` (${k.team.name})`}
           {k.element && (
             <>
               {" "}
@@ -201,9 +207,14 @@ async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
               frequency: k.frequency,
               elementId: k.elementId ?? "",
               isEngine: k.isEngine,
+              teamId: k.teamId ?? "",
+              ownerId: k.ownerId,
             }}
             elements={elements.map((e) => ({ id: e.id, group: elementKinds[e.kind].label, text: e.text }))}
             engine={strategy?.economicEngine ?? null}
+            teams={teams}
+            members={members}
+            currentUserId={user.userId}
           />
         </CardContent>
       </Card>

@@ -5,6 +5,8 @@ import { KpiForm } from "@/components/kpi-forms";
 import { elementOptions } from "@/lib/kpi-data";
 import { getStrategy } from "@/lib/okr";
 import { requireCurrent } from "@/lib/session";
+import { teamOptions } from "@/lib/team-data";
+import { memberOptions } from "@/lib/workspace-data";
 import { elementKinds } from "@/lib/strategy";
 
 export const metadata: Metadata = { title: "Add KPI" };
@@ -29,11 +31,19 @@ export default function NewKpiPage() {
 
 async function NewKpiForm() {
   const user = await requireCurrent();
-  const [elements, { strategy }] = await Promise.all([elementOptions(user), getStrategy(user)]);
+  const [elements, { strategy }, teams, members] = await Promise.all([
+    elementOptions(user),
+    getStrategy(user),
+    teamOptions(user.workspaceId),
+    memberOptions(user.workspaceId),
+  ]);
   return (
     <KpiForm
       elements={elements.map((e) => ({ id: e.id, group: elementKinds[e.kind].label, text: e.text }))}
       engine={strategy?.economicEngine ?? null}
+      teams={teams}
+      members={members}
+      currentUserId={user.userId}
     />
   );
 }

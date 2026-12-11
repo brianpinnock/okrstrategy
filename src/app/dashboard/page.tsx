@@ -18,29 +18,60 @@ import { countByStatus, listObjectives } from "@/lib/okr";
 import { isoWeek } from "@/lib/week";
 import { currentPeriod, objectiveProgress } from "@/lib/progress";
 import { requireCurrent } from "@/lib/session";
+import { myTeamIds, teamOptions } from "@/lib/team-data";
+import { type TeamScope, parseTeamScope, scopeTeamId } from "@/lib/teams";
+import { memberOptions } from "@/lib/workspace-data";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-export default function DashboardPage() {
+export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
     <div className="grid gap-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">This quarter</h1>
-        <Link href="/objectives/new" className={buttonVariants()}>
-          Add candidate
-        </Link>
-      </div>
       <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
-        <Focus />
+        <Focus searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
+/** Tabs for the workspace as a whole and each team. Focus limits apply to each separately. */
+function TeamTabs({
+  teams,
+  scope,
+  mine,
+}: {
+  teams: { id: string; name: string }[];
+  scope: TeamScope;
+  mine: string[];
+}) {
+  if (teams.length === 0) return null;
+  const current = scopeTeamId(scope);
+  const tab = (href: string, label: string, active: boolean, yours = false) => (
+    <Link
+      key={href}
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "rounded-full border px-3 py-1 text-sm whitespace-nowrap",
+        active ? "border-foreground bg-foreground text-background" : "bg-background hover:border-foreground/30",
+      )}
+    >
+      {label}
+      {yours && <span className={active ? "text-background/70" : "text-muted-foreground"}> · yours</span>}
+    </Link>
+  );
+  return (
+    <nav aria-label="Team" className="flex gap-2 overflow-x-auto pb-1">
+      {tab("/dashboard?team=workspace", "Whole workspace", current === null)}
+      {teams.map((t) => tab(`/dashboard?team=${t.id}`, t.name, current === t.id, mine.includes(t.id)))}
+    </nav>
+  );
+}
+
 type ActiveObjective = Awaited<ReturnType<typeof listObjectives>>[number];
 
-function ObjectiveRow({ o }: { o: ActiveObjective }) {
+function ObjectiveRow({ o, showOwner }: { o: ActiveObjective; showOwner: boolean }) {
   const signal = worstSignal(
     o.keyResults.map((kr) => confidenceSignal([...kr.checkIns].reverse().map((c) => c.confidence))),
   );
@@ -64,6 +95,7 @@ function ObjectiveRow({ o }: { o: ActiveObjective }) {
       <ProgressBar value={objectiveProgress(o.keyResults)} label={`Progress on ${o.title}`} />
       <span className="text-sm text-muted-foreground">
         {o.keyResults.length} key result{o.keyResults.length === 1 ? "" : "s"}
+        {showOwner && ` · ${o.owner.name}`}
       </span>
     </Link>
   );
@@ -86,14 +118,29 @@ function Slots({ used, limit }: { used: number; limit: number }) {
   );
 }
 
-async function Focus() {
-  const user = await requireCurrent();
-  const [active, counts, week, kpiRows] = await Promise.all([
+async function Focus({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [user, params] = await Promise.all([requireCurrent(), searchParams]);
+  const [active, counts, week, kpiRows, teams, mine, members] = await Promise.all([
     listObjectives(user, "active"),
     countByStatus(user),
     weekProgress(user, isoWeek()),
     listKpis(user),
+    teamOptions(user.workspaceId),
+    myTeamIds(user),
+    memberOptions(user.workspaceId),
   ]);
+  const scope = parseTeamScope(
+    typeof params.team === "string" ? params.team : undefined,
+    teams.map((t) => t.id),
+    mine.length > 0 ? { kind: "team", teamId: mine[0] } : { kind: "workspace" },
+  );
+  const teamId = scopeTeamId(scope);
+  const scopeName = teams.find((t) => t.id === teamId)?.name ?? (teams.length > 0 ? "Whole workspace" : null);
+  const showOwner = members.length > 1;
   const kpis = kpiRows.map((k) => ({ ...k, summary: summarise(k) })).sort(byStatus);
   const kpisNeedingAttention = kpis.filter(
     (k) => k.summary.status === "off_target" || k.summary.status === "watch",
@@ -101,7 +148,7 @@ async function Focus() {
   const kpisDue = kpis.filter((k) => k.summary.due).length;
   const period = currentPeriod();
   const year = currentYear();
-  const quarterly = active.filter((o) => o.level === "quarterly");
+  const quarterly = active.filter((o) => o.level === "quarterly" && o.teamId === teamId);
   const thisYear = active.filter((o) => o.level === "annual" && o.period === year);
   const thisQuarter = quarterly.filter((o) => o.period === period);
   const otherQuarters = quarterly.filter((o) => o.period !== period);
@@ -113,6 +160,18 @@ async function Focus() {
 
   return (
     <>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          This quarter{scopeName && <span className="text-muted-foreground"> · {scopeName}</span>}
+        </h1>
+        <Link
+          href={`/objectives/new?team=${teamId ?? "workspace"}`}
+          className={buttonVariants()}
+        >
+          Add candidate
+        </Link>
+      </div>
+      <TeamTabs teams={teams} scope={scope} mine={mine} />
       {top ? (
         <Link
           href={`/objectives/${top.id}`}
@@ -214,7 +273,7 @@ async function Focus() {
         <ul className="grid gap-3">
           {rest.map((o) => (
             <li key={o.id}>
-              <ObjectiveRow o={o} />
+              <ObjectiveRow o={o} showOwner={showOwner} />
             </li>
           ))}
         </ul>
@@ -226,7 +285,7 @@ async function Focus() {
           <ul className="grid gap-3">
             {otherQuarters.map((o) => (
               <li key={o.id}>
-                <ObjectiveRow o={o} />
+                <ObjectiveRow o={o} showOwner={showOwner} />
               </li>
             ))}
           </ul>

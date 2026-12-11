@@ -5,6 +5,13 @@ import type { Scope } from "@/lib/scope";
 import { kpi, kpiReading, objective, strategyElement } from "@/db/schema";
 import type { Direction, Frequency } from "@/lib/kpi";
 import { type ElementKind, elementKinds } from "@/lib/strategy";
+import { memberOfWorkspace, teamInWorkspace } from "@/lib/team-data";
+
+/** The team and owner must belong to the workspace. */
+async function validPeople(s: Scope, data: KpiInput) {
+  if (!(await teamInWorkspace(s.workspaceId, data.teamId))) return false;
+  return !data.ownerId || memberOfWorkspace(s.workspaceId, data.ownerId);
+}
 
 /**
  * Data access for KPIs. Every function takes a Scope (who is acting, in which workspace) and
@@ -23,6 +30,8 @@ export type KpiInput = {
   frequency: Frequency;
   elementId: string | null;
   isEngine: boolean;
+  teamId: string | null;
+  ownerId: string | null;
 };
 
 /** Active (or archived) KPIs with their last 12 readings, newest first. */
@@ -37,6 +46,8 @@ export async function listKpis(s: Scope, archived = false) {
         limit: 12,
       },
       element: { columns: { id: true, kind: true, text: true } },
+      owner: { columns: { id: true, name: true } },
+      team: { columns: { id: true, name: true } },
       objectives: {
         where: eq(objective.status, "active"),
         columns: { id: true, title: true },
@@ -51,6 +62,8 @@ export async function getKpi(s: Scope, id: string) {
     with: {
       readings: { orderBy: [desc(kpiReading.readOn), desc(kpiReading.createdAt)], limit: 52 },
       element: { columns: { id: true, kind: true, text: true } },
+      owner: { columns: { id: true, name: true } },
+      team: { columns: { id: true, name: true } },
       objectives: {
         columns: { id: true, title: true, period: true, status: true, level: true },
         orderBy: [desc(objective.period)],
@@ -80,16 +93,24 @@ async function clearEngine(s: Scope, exceptId?: string) {
 }
 
 export async function createKpi(s: Scope, data: KpiInput): Promise<string | null> {
-  if (!(await ownsElement(s, data.elementId))) return null;
+  if (!(await ownsElement(s, data.elementId)) || !(await validPeople(s, data))) return null;
   if (data.isEngine) await clearEngine(s);
-  const [row] = await db.insert(kpi).values({ ownerId: s.userId, workspaceId: s.workspaceId, ...data }).returning({ id: kpi.id });
+  const [row] = await db
+    .insert(kpi)
+    .values({ ...data, ownerId: data.ownerId ?? s.userId, workspaceId: s.workspaceId })
+    .returning({ id: kpi.id });
   return row.id;
 }
 
 export async function updateKpi(s: Scope, id: string, data: KpiInput): Promise<boolean> {
-  if (!(await ownsElement(s, data.elementId))) return false;
+  if (!(await ownsElement(s, data.elementId)) || !(await validPeople(s, data))) return false;
   if (data.isEngine) await clearEngine(s, id);
-  const result = await db.update(kpi).set(data).where(ownedKpi(s, id)).returning({ id: kpi.id });
+  const { ownerId, ...rest } = data;
+  const result = await db
+    .update(kpi)
+    .set({ ...rest, ...(ownerId ? { ownerId } : {}) })
+    .where(ownedKpi(s, id))
+    .returning({ id: kpi.id });
   return result.length > 0;
 }
 

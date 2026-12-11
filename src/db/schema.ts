@@ -138,6 +138,45 @@ export const invite = sqliteTable(
   (t) => [index("invite_workspace_id_idx").on(t.workspaceId)],
 );
 
+/**
+ * A group of people inside a workspace who own goals and KPIs together, such
+ * as Sales or Platform. Goals with no team belong to the whole workspace.
+ */
+export const team = sqliteTable(
+  "team",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** What the team is for, in a line. */
+    purpose: text("purpose"),
+    ...timestamps,
+  },
+  (t) => [index("team_workspace_id_idx").on(t.workspaceId)],
+);
+
+export const teamMember = sqliteTable(
+  "team_member",
+  {
+    id: id(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => team.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Leads can add and remove people in their team. */
+    isLead: integer("is_lead", { mode: "boolean" }).notNull().default(false),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("team_member_team_user_idx").on(t.teamId, t.userId),
+    index("team_member_user_id_idx").on(t.userId),
+  ],
+);
+
 const workspaceId = () =>
   text("workspace_id")
     .notNull()
@@ -154,6 +193,8 @@ export const objective = sqliteTable(
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /** The team that owns it. Empty means the whole workspace. */
+    teamId: text("team_id").references((): AnySQLiteColumn => team.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     description: text("description"),
     /** Where it sits in the cascade: a goal for the year, or an objective for a quarter. */
@@ -214,8 +255,9 @@ export const objective = sqliteTable(
   (t) => [
     index("objective_owner_id_idx").on(t.ownerId),
     index("objective_workspace_status_period_idx").on(t.workspaceId, t.status, t.period),
+    // One top priority per team (or for the whole workspace) per period.
     uniqueIndex("objective_one_top_priority_idx")
-      .on(t.workspaceId, t.period)
+      .on(t.workspaceId, sql`coalesce(${t.teamId}, '')`, t.period)
       .where(sql`${t.isTopPriority} = 1`),
   ],
 );
@@ -346,6 +388,8 @@ export const kpi = sqliteTable(
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /** The team that owns it. Empty means the whole workspace. */
+    teamId: text("team_id").references((): AnySQLiteColumn => team.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     description: text("description"),
     /** Free-text unit, e.g. "%", "clients", "R". */
@@ -489,12 +533,15 @@ export const objectiveRelations = relations(objective, ({ many, one }) => ({
     references: [strategyElement.id],
   }),
   kpi: one(kpi, { fields: [objective.kpiId], references: [kpi.id] }),
+  team: one(team, { fields: [objective.teamId], references: [team.id] }),
 }));
 
 export const kpiRelations = relations(kpi, ({ many, one }) => ({
   readings: many(kpiReading),
   objectives: many(objective),
   element: one(strategyElement, { fields: [kpi.elementId], references: [strategyElement.id] }),
+  owner: one(user, { fields: [kpi.ownerId], references: [user.id] }),
+  team: one(team, { fields: [kpi.teamId], references: [team.id] }),
 }));
 
 export const kpiReadingRelations = relations(kpiReading, ({ one }) => ({
@@ -537,4 +584,15 @@ export const memberRelations = relations(member, ({ one }) => ({
 
 export const inviteRelations = relations(invite, ({ one }) => ({
   workspace: one(workspace, { fields: [invite.workspaceId], references: [workspace.id] }),
+}));
+
+export const teamRelations = relations(team, ({ many }) => ({
+  members: many(teamMember),
+  objectives: many(objective),
+  kpis: many(kpi),
+}));
+
+export const teamMemberRelations = relations(teamMember, ({ one }) => ({
+  team: one(team, { fields: [teamMember.teamId], references: [team.id] }),
+  user: one(user, { fields: [teamMember.userId], references: [user.id] }),
 }));

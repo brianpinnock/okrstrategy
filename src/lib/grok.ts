@@ -368,3 +368,82 @@ export async function writeCheckinBrief(input: string): Promise<unknown> {
   if (!content) throw new Error("Grok returned an empty answer");
   return JSON.parse(content);
 }
+
+/* ---------- Shared call for structured answers ---------- */
+
+async function askGrok(name: string, system: string, input: string, schema: object, temperature = 0.2) {
+  const apiKey = process.env.XAI_API_KEY;
+  if (!apiKey) throw new Error("Grok is not configured");
+  const response = await fetch(API_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.XAI_MODEL || DEFAULT_MODEL,
+      temperature,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: input },
+      ],
+      response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    console.error(`xAI ${name} failed`, response.status, await response.text().catch(() => ""));
+    throw new Error("Grok request failed");
+  }
+  const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) throw new Error("Grok returned an empty answer");
+  return JSON.parse(content) as unknown;
+}
+
+/* ---------- Strategy review ---------- */
+
+const STRATEGY_REVIEW_PROMPT = `You review a company's written strategy and point out its most important weaknesses.
+Look for:
+- A diagnosis that does not say what makes the challenge hard, or names no real obstacle.
+- Goals presented as strategy: ambitions with no approach for reaching them.
+- A guiding policy that rules nothing out, or that the coherent actions do not follow.
+- Actions, choices or goals that do not deal with the crux or the diagnosis.
+- Choices that contradict each other or spread effort too thin.
+- Fluff: vague, abstract or jargon-heavy wording that hides whether there is any thinking behind it.
+The rule checks in the app already flag missing sections and buzzwords, so focus on whether the parts that are written hold together.
+Give at most 5 issues, most important first. In "part", name the section, such as "Diagnosis", "Guiding policy" or "Annual goal: <title>". If the strategy holds together, say so and return no issues.
+Write in plain English. Keep each problem and suggestion to one or two sentences.`;
+
+export async function reviewStrategy(input: string): Promise<OkrReview> {
+  return reviewSchema.parse(await askGrok("strategy_review", STRATEGY_REVIEW_PROMPT, input, reviewResponseSchema));
+}
+
+/* ---------- Pre-mortem suggestions ---------- */
+
+export const premortemSuggestionSchema = z.object({
+  reasons: z.array(z.string().min(3).max(200)).max(6),
+});
+
+const premortemResponseSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["reasons"],
+  properties: {
+    reasons: {
+      type: "array",
+      maxItems: 6,
+      items: { type: "string", description: "One reason it failed, as a short past-tense sentence." },
+    },
+  },
+};
+
+const PREMORTEM_PROMPT = `You help a team run a pre-mortem on one objective.
+Imagine the period is over and the objective has clearly failed. Suggest plausible reasons why it failed.
+Rules:
+- Each reason is one short sentence in the past tense, under 20 words, specific to this objective and its key results.
+- Cover different kinds of cause: people and capacity, customers and the market, dependencies on others, wrong assumptions, measurement, competing priorities.
+- Do not repeat or reword the reasons the team has already written.
+- Give 4 to 6 reasons. Write in plain English.`;
+
+export async function suggestPremortemReasons(input: string): Promise<string[]> {
+  return premortemSuggestionSchema.parse(await askGrok("premortem_reasons", PREMORTEM_PROMPT, input, premortemResponseSchema, 0.6))
+    .reasons;
+}

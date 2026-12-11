@@ -27,6 +27,9 @@ import { kpiOptions } from "@/lib/kpi-data";
 import { teamOptions } from "@/lib/team-data";
 import { memberOptions } from "@/lib/workspace-data";
 import { OwnershipForm } from "@/components/ownership-form";
+import { RiskLevelBadge, RiskStatusBadge } from "@/components/risk";
+import { premortemsForObjective, risksForObjective } from "@/lib/risk-data";
+import { sortRisks } from "@/lib/risk";
 import { setObjectiveKpiAction } from "@/app/kpis/actions";
 import {
   deleteObjectiveAction,
@@ -87,7 +90,12 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
     objective.level === "annual" ? strategyChoiceOptions(user) : [],
     objective.status === "closed" ? [] : kpiOptions(user),
   ]);
-  const [members, teams] = await Promise.all([memberOptions(user.workspaceId), teamOptions(user.workspaceId)]);
+  const [members, teams, risks, premortems] = await Promise.all([
+    memberOptions(user.workspaceId),
+    teamOptions(user.workspaceId),
+    risksForObjective(user, objective.id),
+    premortemsForObjective(user, objective.id),
+  ]);
   const score = candidateScore(objective);
   const stored =
     isActive && objective.level === "quarterly"
@@ -382,6 +390,13 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
         ))}
       </section>
 
+      <RiskSection
+        objectiveId={objective.id}
+        canPlan={objective.status === "active" || objective.status === "candidate"}
+        risks={risks}
+        premortems={premortems}
+      />
+
       {objective.status !== "parked" && objective.status !== "closed" && (
         <Card>
           <CardHeader>
@@ -415,6 +430,78 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
         </Button>
       </form>
     </>
+  );
+}
+
+/** The objective's risks, most serious first, and a way to run a pre-mortem. */
+function RiskSection({
+  objectiveId,
+  canPlan,
+  risks,
+  premortems,
+}: {
+  objectiveId: string;
+  canPlan: boolean;
+  risks: Awaited<ReturnType<typeof risksForObjective>>;
+  premortems: Awaited<ReturnType<typeof premortemsForObjective>>;
+}) {
+  const open = sortRisks(risks.filter((r) => r.status === "open"));
+  const done = risks.length - open.length;
+  if (!canPlan && risks.length === 0) return null;
+  return (
+    <section id="risks" className="grid gap-3 rounded-xl border bg-background p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-medium">
+          Risks{" "}
+          {open.length > 0 && <span className="font-normal text-muted-foreground">{open.length} open</span>}
+        </h2>
+        {canPlan && (
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/objectives/${objectiveId}/premortem`} className={buttonVariants({ size: "sm" })}>
+              Run a pre-mortem
+            </Link>
+            <Link href={`/risks/new?objective=${objectiveId}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+              Add risk
+            </Link>
+          </div>
+        )}
+      </div>
+      {risks.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No risks recorded. Imagine it is the end of the period and this objective has failed: why? A pre-mortem
+          turns the answers into risks you can score and plan for.
+        </p>
+      ) : (
+        <ul className="grid gap-1.5 text-sm">
+          {open.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-2">
+              <RiskLevelBadge risk={r} />
+              <Link href={`/risks/${r.id}`} className="underline">
+                {r.title}
+              </Link>
+              <span className="text-muted-foreground">· {r.owner ? r.owner.name : "no owner"}</span>
+            </li>
+          ))}
+          {done > 0 && (
+            <li className="flex items-center gap-2 text-muted-foreground">
+              <RiskStatusBadge status="closed" /> {done} closed or happened
+            </li>
+          )}
+        </ul>
+      )}
+      {premortems.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {premortems.map((pm, i) => (
+            <span key={pm.id}>
+              {i > 0 && " · "}
+              <Link href={`/premortems/${pm.id}`} className="underline">
+                Pre-mortem {longDate.format(pm.createdAt)}
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -469,7 +556,7 @@ function CascadeLink({
           id="parentId"
           name="parentId"
           defaultValue={parked ? "" : (parent?.id ?? "")}
-          className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+          className="h-8 w-full min-w-0 max-w-md rounded-md border bg-background px-2 text-sm"
         >
           <option value="">None</option>
           {options.map((o) => (
@@ -533,7 +620,7 @@ function ChoiceLink({
           id="choiceId"
           name="choiceId"
           defaultValue={choice?.id ?? ""}
-          className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+          className="h-8 w-full min-w-0 max-w-md rounded-md border bg-background px-2 text-sm"
         >
           <option value="">None</option>
           {options.map((o) => (
@@ -598,7 +685,7 @@ function KpiLink({
         id="kpiId"
         name="kpiId"
         defaultValue={kpi?.id ?? ""}
-        className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+        className="h-8 w-full min-w-0 max-w-md rounded-md border bg-background px-2 text-sm"
       >
         <option value="">None</option>
         {options.map((o) => (

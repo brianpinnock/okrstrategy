@@ -27,6 +27,9 @@ export async function UserMenu() {
         <Link href="/kpis" className="hover:underline">
           KPIs
         </Link>
+        <Link href="/risks" className="hover:underline">
+          Risks
+        </Link>
         <Link href="/people" className="hover:underline">
           People
         </Link>

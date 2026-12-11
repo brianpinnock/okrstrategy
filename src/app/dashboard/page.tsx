@@ -27,6 +27,10 @@ import { myTeamIds, teamOptions } from "@/lib/team-data";
 import { type TeamScope, parseTeamScope, scopeTeamId } from "@/lib/teams";
 import { memberOptions } from "@/lib/workspace-data";
 import { cn } from "@/lib/utils";
+import { RiskLevelBadge } from "@/components/risk";
+import { dateCode } from "@/lib/kpi";
+import { riskAlerts, sortRisks } from "@/lib/risk";
+import { listRisks } from "@/lib/risk-data";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -147,7 +151,7 @@ async function Focus({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [user, params] = await Promise.all([requireCurrent(), searchParams]);
-  const [active, counts, week, kpiRows, teams, mine, members] = await Promise.all([
+  const [active, counts, week, kpiRows, teams, mine, members, openRisks] = await Promise.all([
     listObjectives(user, "active"),
     countByStatus(user),
     weekProgress(user, isoWeek()),
@@ -155,6 +159,7 @@ async function Focus({
     teamOptions(user.workspaceId),
     myTeamIds(user),
     memberOptions(user.workspaceId),
+    listRisks(user, "open"),
   ]);
   const scope = parseTeamScope(
     typeof params.team === "string" ? params.team : undefined,
@@ -323,6 +328,8 @@ async function Focus({
 
       <KpiPanel kpis={kpis} attention={kpisNeedingAttention} due={kpisDue} />
 
+      <RiskPanel risks={openRisks} />
+
       <section className="grid gap-3 sm:grid-cols-3">
         <Link
           href="/week"
@@ -412,6 +419,46 @@ function KpiPanel({ kpis, attention, due }: { kpis: DashboardKpi[]; attention: D
           )}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Shown only when an open risk needs attention: a high one, or one due for review. */
+function RiskPanel({ risks }: { risks: Awaited<ReturnType<typeof listRisks>> }) {
+  const alerts = riskAlerts(risks, dateCode());
+  const shown = sortRisks([...new Set([...alerts.high, ...alerts.reviewDue])]).slice(0, 5);
+  if (shown.length === 0) return null;
+  return (
+    <section className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-medium">
+          Risks{" "}
+          <span className="text-muted-foreground">
+            {alerts.high.length} high
+            {alerts.reviewDue.length > 0 && ` · ${alerts.reviewDue.length} due for review`}
+          </span>
+        </h2>
+        <Link href="/risks" className="text-sm underline">
+          All risks
+        </Link>
+      </div>
+      <ul className="grid gap-2">
+        {shown.map((r) => (
+          <li key={r.id}>
+            <Link
+              href={`/risks/${r.id}`}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-background px-4 py-3 text-sm transition-colors hover:border-foreground/30"
+            >
+              <RiskLevelBadge risk={r} />
+              <span className="font-medium">{r.title}</span>
+              <span className="text-muted-foreground">
+                {r.objective ? r.objective.title : "Whole strategy"}
+                {r.owner ? ` · ${r.owner.name}` : " · no owner"}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

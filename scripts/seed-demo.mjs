@@ -263,6 +263,50 @@ try {
       },
     ]);
 
+    /* A pre-mortem on the top priority, and one risk to the strategy as a whole */
+    const [pm] = await tx
+      .insert(s.premortem)
+      .values({
+        workspaceId,
+        objectiveId: fast,
+        createdById: ama.id,
+        participants: "Ama and the workshop team",
+        changes: "Order the common e-bike parts a month ahead, and cross-train a second mechanic on motors.",
+        createdAt: new Date(quarterStart.getTime() + 3 * DAY),
+      })
+      .returning();
+    const risk = (i, data) => ({
+      workspaceId,
+      objectiveId: fast,
+      premortemId: pm.id,
+      createdAt: new Date(quarterStart.getTime() + 3 * DAY + i),
+      ...data,
+    });
+    await tx.insert(s.risk).values([
+      risk(0, {
+        title: "E-bike motor parts took two weeks to arrive",
+        likelihood: 4,
+        impact: 5,
+        ownerId: ama.id,
+        response: "reduce",
+        mitigation: "Keep two weeks of the common motor parts in stock; second supplier agreed.",
+        reviewOn: dateCode(new Date(today.getTime() + 7 * DAY)),
+      }),
+      risk(1, { title: "Only one mechanic could work on e-bike motors", likelihood: 3, impact: 4, ownerId: ama.id }),
+      risk(2, { title: "Bookings spiked after the second workshop opened", likelihood: 2, impact: 3 }),
+      risk(3, { title: "We counted finished jobs but not bikes kept overnight" }),
+    ]);
+    await tx.insert(s.risk).values({
+      workspaceId,
+      title: "A large chain opens a service centre in our neighbourhoods",
+      detail: "It would undercut us on simple jobs and compete for mechanics.",
+      likelihood: 2,
+      impact: 4,
+      ownerId: me.id,
+      response: "accept",
+      mitigation: "Watch the planning notices; our edge is same-day e-bike work, which chains rarely offer.",
+    });
+
     /* This week */
     const week = isoWeek(today);
     await tx.insert(s.action).values([

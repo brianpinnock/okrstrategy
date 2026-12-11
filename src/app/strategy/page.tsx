@@ -28,6 +28,9 @@ export default function StrategyPage() {
           <Link href="/strategy/one-page" className={buttonVariants()}>
             One-page view
           </Link>
+          <Link href="/strategy/check" className={buttonVariants({ variant: "outline" })}>
+            Check the strategy
+          </Link>
           <Link href="/strategy/edit" className={buttonVariants({ variant: "outline" })}>
             Edit purpose and goal
           </Link>

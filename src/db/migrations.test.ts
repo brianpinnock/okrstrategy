@@ -32,6 +32,17 @@ describe("migrations", () => {
     expect(row.createdAt).toBeInstanceOf(Date);
     expect(row.isTopPriority).toBe(true);
 
+    // A pre-mortem's risks go with their objective; a risk on the whole strategy stays.
+    await db.insert(schema.premortem).values({ id: "p1", workspaceId: "w1", objectiveId: "o2" });
+    await db.insert(schema.risk).values([
+      { workspaceId: "w1", objectiveId: "o2", premortemId: "p1", title: "Rep leaves", likelihood: 4, impact: 5 },
+      { workspaceId: "w1", objectiveId: null, title: "Rates rise" },
+    ]);
+    await db.delete(schema.objective).where(sql`id = 'o2'`);
+    const risks = await db.select().from(schema.risk);
+    expect(risks.map((r) => r.title)).toEqual(["Rates rise"]);
+    expect(risks[0].status).toBe("open");
+
     // Deleting the workspace removes its goals.
     await db.delete(schema.workspace);
     const left = await db.execute(sql`select count(*)::int as n from objective`);

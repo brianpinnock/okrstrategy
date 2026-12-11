@@ -565,6 +565,8 @@ export const checkIn = pgTable(
 export const objectiveRelations = relations(objective, ({ many, one }) => ({
   owner: one(user, { fields: [objective.ownerId], references: [user.id] }),
   keyResults: many(keyResult),
+  risks: many(risk),
+  premortems: many(premortem),
   overrides: many(focusOverride),
   parent: one(objective, {
     fields: [objective.parentId],
@@ -647,4 +649,79 @@ export const teamRelations = relations(team, ({ many }) => ({
 export const teamMemberRelations = relations(teamMember, ({ one }) => ({
   team: one(team, { fields: [teamMember.teamId], references: [team.id] }),
   user: one(user, { fields: [teamMember.userId], references: [user.id] }),
+}));
+
+/* ---------- Pre-mortems and risks ---------- */
+
+/**
+ * A pre-mortem on an objective: imagine it has already failed and write down why.
+ * After Gary Klein, "Performing a Project Premortem" (HBR, 2007). Each reason
+ * becomes a risk that can be scored, owned and watched.
+ */
+export const premortem = pgTable(
+  "premortem",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    objectiveId: text("objective_id")
+      .notNull()
+      .references(() => objective.id, { onDelete: "cascade" }),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** Who took part, as free text. */
+    participants: text("participants"),
+    /** What the team will change in the plan because of what came up. */
+    changes: text("changes"),
+    ...timestamps,
+  },
+  (t) => [index("premortem_objective_idx").on(t.objectiveId)],
+);
+
+export const riskStatuses = ["open", "closed", "happened"] as const;
+export const riskResponses = ["reduce", "avoid", "share", "accept"] as const;
+
+/**
+ * Something that could stop an objective (or the strategy as a whole) from
+ * succeeding, scored by likelihood and impact from 1 to 5.
+ */
+export const risk = pgTable(
+  "risk",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** The objective it threatens. Empty means the strategy as a whole. */
+    objectiveId: text("objective_id").references(() => objective.id, { onDelete: "cascade" }),
+    /** The pre-mortem it came from, if any. */
+    premortemId: text("premortem_id").references(() => premortem.id, { onDelete: "set null" }),
+    ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    /** 1 (rare) to 5 (almost certain). Empty until someone scores it. */
+    likelihood: integer("likelihood"),
+    /** 1 (minor) to 5 (severe). */
+    impact: integer("impact"),
+    response: text("response", { enum: riskResponses }),
+    /** What is being done about it. */
+    mitigation: text("mitigation"),
+    /** When to look at it again, "YYYY-MM-DD". */
+    reviewOn: text("review_on"),
+    status: text("status", { enum: riskStatuses }).notNull().default("open"),
+    closedAt: ts("closed_at"),
+    ...timestamps,
+  },
+  (t) => [
+    index("risk_workspace_status_idx").on(t.workspaceId, t.status),
+    index("risk_objective_idx").on(t.objectiveId),
+  ],
+);
+
+export const premortemRelations = relations(premortem, ({ many, one }) => ({
+  objective: one(objective, { fields: [premortem.objectiveId], references: [objective.id] }),
+  createdBy: one(user, { fields: [premortem.createdById], references: [user.id] }),
+  risks: many(risk),
+}));
+
+export const riskRelations = relations(risk, ({ one }) => ({
+  objective: one(objective, { fields: [risk.objectiveId], references: [objective.id] }),
+  premortem: one(premortem, { fields: [risk.premortemId], references: [premortem.id] }),
+  owner: one(user, { fields: [risk.ownerId], references: [user.id] }),
 }));

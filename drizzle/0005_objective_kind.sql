@@ -1,1 +1,0 @@
-ALTER TABLE `objective` ADD `kind` text DEFAULT 'committed' NOT NULL;

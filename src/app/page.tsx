@@ -12,7 +12,7 @@ const features = [
   },
   {
     title: "Yours to run",
-    body: "Open source. Run it on a laptop with SQLite, or host it for your whole team.",
+    body: "Open source. Run it on a laptop with nothing else to install, or host it for your whole team with Docker.",
   },
 ];
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Download, Star, TriangleAlert } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { HorizonText } from "@/components/horizon";
 import { KpiStatusBadge } from "@/components/kpi";
 import { PrintButton } from "@/components/print-button";
 import { NOT_DOING_LIMIT, type OnePage, type OnePageObjective } from "@/lib/one-page";
@@ -133,6 +134,7 @@ function ObjectiveLine({ o }: { o: OnePageObjective }) {
       <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground print:text-[7pt]">
         <span>{o.owner}</span>
         {o.stretch && <span>Stretch</span>}
+        {o.horizon && <HorizonText horizon={o.horizon} />}
         {o.flag && (
           <span className="inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-400">
             <TriangleAlert className="size-3" aria-hidden />
@@ -246,6 +248,14 @@ function Body({ page }: { page: OnePage }) {
       {/* What: this year, this quarter, and how we will know. */}
       <div className="grid gap-3 lg:grid-cols-3 print:grid-cols-3 print:gap-1.5">
         <Box title={`Goals for ${page.year}`}>
+          {page.horizonMix && (
+            <p className="text-xs text-muted-foreground print:text-[7pt]">
+              <Link href="/strategy/horizons" className="hover:underline">
+                Horizons, {page.year} and {page.quarter}
+              </Link>
+              : {page.horizonMix.line}. {page.horizonMix.verdict}.
+            </p>
+          )}
           {page.annualGoals.length > 0 ? (
             <ul className="grid gap-2 print:gap-1">
               {page.annualGoals.map((g) => (
@@ -262,6 +272,12 @@ function Body({ page }: { page: OnePage }) {
                       : g.quarterly === 1
                         ? "1 objective this quarter"
                         : `${g.quarterly} objectives this quarter`}
+                    {g.horizon && (
+                      <>
+                        {" · "}
+                        <HorizonText horizon={g.horizon} />
+                      </>
+                    )}
                     {g.choice && ` · serves: ${g.choice}`}
                   </p>
                 </li>

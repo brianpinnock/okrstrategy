@@ -180,6 +180,9 @@ export const teamMember = pgTable(
   ],
 );
 
+/** The three horizons of growth, as stored. Labels live in src/lib/horizon.ts. */
+export const horizons = ["core", "emerging", "options"] as const;
+
 const workspaceId = () =>
   text("workspace_id")
     .notNull()
@@ -229,6 +232,12 @@ export const objective = pgTable(
      * around 70% counts as success). After Google's committed and aspirational OKRs.
      */
     kind: text("kind", { enum: ["committed", "stretch"] }).notNull().default("committed"),
+    /**
+     * Which horizon of growth it belongs to: defend and extend today's business,
+     * build the next one, or explore future bets. Empty until someone tags it.
+     * After Baghai, Coley and White's Three Horizons (1999).
+     */
+    horizon: text("horizon", { enum: horizons }),
     /** Candidate scores, 1 (low) to 10 (high). Ranked by impact × confidence ÷ effort. */
     impact: integer("impact"),
     confidence: integer("confidence"),
@@ -319,6 +328,13 @@ export const strategy = pgTable("strategy", {
   /** The one denominator that best drives the economics, as in "profit per ___". */
   economicEngine: text("economic_engine"),
   economicEngineWhy: text("economic_engine_why"),
+  /**
+   * The target mix of goals across the three horizons, in whole percentages
+   * adding up to 100. Empty means the common 70/20/10 rule of thumb.
+   */
+  horizonCore: integer("horizon_core"),
+  horizonEmerging: integer("horizon_emerging"),
+  horizonOptions: integer("horizon_options"),
   ...timestamps,
 });
 

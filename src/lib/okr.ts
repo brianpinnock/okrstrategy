@@ -16,6 +16,7 @@ import { type ElementKind, type ElementRow, linkableKinds, planElementChanges } 
 import { type Level, periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT, activationCheck, candidateScore } from "@/lib/focus";
 import { memberOfWorkspace, teamInWorkspace } from "@/lib/team-data";
+import type { Horizon, Mix } from "@/lib/horizon";
 
 /** Goals of one team, or (null) of the workspace as a whole. Focus limits apply per team. */
 const ofTeam = (teamId: string | null) => (teamId ? eq(objective.teamId, teamId) : isNull(objective.teamId));
@@ -299,6 +300,7 @@ export async function createCandidate(
     description: string | null;
     level: Level;
     kind: "committed" | "stretch";
+    horizon?: Horizon | null;
     parentId: string | null;
     choiceId: string | null;
     teamId: string | null;
@@ -481,6 +483,20 @@ export async function activateCandidate(
 
 export async function setKind(s: Scope, objectiveId: string, kind: "committed" | "stretch") {
   await db.update(objective).set({ kind }).where(owned(s, objectiveId));
+}
+
+/** Tags a goal with its horizon of growth, or clears the tag. */
+export async function setHorizon(s: Scope, objectiveId: string, horizon: Horizon | null) {
+  await db.update(objective).set({ horizon }).where(owned(s, objectiveId));
+}
+
+/** Saves the workspace's target mix across the horizons. Check it with validateMix first. */
+export async function saveHorizonTarget(s: Scope, mix: Mix) {
+  const set = { horizonCore: mix.core, horizonEmerging: mix.emerging, horizonOptions: mix.options };
+  await db
+    .insert(strategy)
+    .values({ workspaceId: s.workspaceId, ...set })
+    .onConflictDoUpdate({ target: strategy.workspaceId, set: { ...set, updatedAt: new Date() } });
 }
 
 /* ---------- Close and review ---------- */

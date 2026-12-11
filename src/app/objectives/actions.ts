@@ -9,6 +9,7 @@ import { type ElementKind, elementKinds } from "@/lib/strategy";
 import { checkinBriefInput, rawCheckinBriefSchema, resolveCheckinBrief } from "@/lib/checkin-brief";
 import { briefObjectives, checkinFingerprint, saveCheckinBrief } from "@/lib/checkin-brief-data";
 import { draftOkr, grokEnabled, reviewOkr, writeCheckinBrief, type OkrDraft, type OkrReview } from "@/lib/grok";
+import { DEFAULT_MIX, parseHorizon, validateMix } from "@/lib/horizon";
 import * as okr from "@/lib/okr";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { currentPeriod } from "@/lib/progress";
@@ -90,6 +91,10 @@ const candidateSchema = z
     description: optionalText,
     level: z.enum(["annual", "quarterly"]).default("quarterly"),
     kind: z.enum(["committed", "stretch"]).default("committed"),
+    horizon: z
+      .enum(["core", "emerging", "options", ""])
+      .optional()
+      .transform((v) => (v ? v : null)),
     parentId: maybeText,
     choiceId: maybeText,
     teamId: maybeText,
@@ -303,6 +308,34 @@ export async function setKindAction(formData: FormData) {
   const kind = formData.get("kind") === "stretch" ? "stretch" : "committed";
   await okr.setKind(user, id, kind);
   refresh(id);
+}
+
+export async function setHorizonAction(formData: FormData) {
+  const user = await signedInUser();
+  const id = String(formData.get("objectiveId") ?? "");
+  await okr.setHorizon(user, id, parseHorizon(formData.get("horizon")));
+  refresh(id);
+  revalidatePath("/strategy/horizons");
+}
+
+const mixSchema = z.object({
+  core: z.coerce.number(),
+  emerging: z.coerce.number(),
+  options: z.coerce.number(),
+});
+
+/** Saves the target mix, or puts back the 70/20/10 rule of thumb. */
+export async function saveHorizonTargetAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  const mix = formData.get("useDefault") === "1" ? DEFAULT_MIX : mixSchema.safeParse(Object.fromEntries(formData)).data;
+  const error = mix ? validateMix(mix) : "Use whole numbers from 0 to 100";
+  if (!mix || error) return { error: error ?? undefined, values: submittedValues(formData) };
+  await okr.saveHorizonTarget(user, mix);
+  revalidatePath("/strategy/horizons");
+  revalidatePath("/strategy");
+  revalidatePath("/strategy/check");
+  revalidatePath("/strategy/one-page");
+  return { savedAt: Date.now() };
 }
 
 export async function setChoiceAction(formData: FormData) {

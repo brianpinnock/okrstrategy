@@ -64,6 +64,26 @@ describe("migrations", () => {
     expect(solved.meetingId).toBeNull();
     expect(solved.rank).toBe(0);
 
+    // An assumption outlives the KPI behind its tripwire and the choice it sat behind.
+    await db.insert(schema.strategyElement).values({ id: "e1", workspaceId: "w1", ownerId: "u1", kind: "how_to_win", text: "Speed" });
+    await db.insert(schema.kpi).values({ id: "k1", workspaceId: "w1", ownerId: "u1", name: "Same-day repairs" });
+    await db.insert(schema.assumption).values({
+      id: "a1",
+      workspaceId: "w1",
+      statement: "Riders pay for speed",
+      elementId: "e1",
+      kpiId: "k1",
+      tripwireValue: 60,
+      tripwireWhen: "below",
+    });
+    await db.delete(schema.kpi).where(sql`id = 'k1'`);
+    await db.delete(schema.strategyElement).where(sql`id = 'e1'`);
+    const [kept] = await db.select().from(schema.assumption);
+    expect(kept.kpiId).toBeNull();
+    expect(kept.elementId).toBeNull();
+    expect(kept.status).toBe("open");
+    expect(kept.confidence).toBe("untested");
+
     // Deleting the workspace removes its goals.
     await db.delete(schema.workspace);
     const left = await db.execute(sql`select count(*)::int as n from objective`);

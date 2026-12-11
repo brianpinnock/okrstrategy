@@ -13,6 +13,7 @@ import { ProgressBar } from "@/components/progress-bar";
 import { currentYear } from "@/lib/cascade";
 import { confidenceSignal, worstSignal } from "@/lib/confidence";
 import { ConfidenceAlert, KindBadge } from "@/components/confidence";
+import { HorizonBadge, HorizonText } from "@/components/horizon";
 import { OBJECTIVE_LIMIT } from "@/lib/focus";
 import { weekProgress } from "@/lib/actions-data";
 import { listKpis } from "@/lib/kpi-data";
@@ -33,6 +34,9 @@ import { riskAlerts, sortRisks } from "@/lib/risk";
 import { listRisks } from "@/lib/risk-data";
 import { decisionCode, reviewDue as decisionReviewDue } from "@/lib/decision";
 import { listDecisions } from "@/lib/decision-data";
+import { TripwireBadge } from "@/components/assumption";
+import { assumptionAlerts, describeTripwire, sortAssumptions } from "@/lib/assumption";
+import { latestReading, listAssumptions } from "@/lib/assumption-data";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -113,6 +117,7 @@ function ObjectiveRow({ o, showOwner }: { o: ActiveObjective; showOwner: boolean
         <span className="font-medium">{o.title}</span>
         <span className="flex shrink-0 items-center gap-1.5">
           {o.kind === "stretch" && <KindBadge kind="stretch" />}
+          <HorizonBadge horizon={o.horizon} />
           <Badge variant="secondary">{o.period}</Badge>
         </span>
       </div>
@@ -153,7 +158,7 @@ async function Focus({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [user, params] = await Promise.all([requireCurrent(), searchParams]);
-  const [active, counts, week, kpiRows, teams, mine, members, openRisks, decisions] = await Promise.all([
+  const [active, counts, week, kpiRows, teams, mine, members, openRisks, decisions, openAssumptions] = await Promise.all([
     listObjectives(user, "active"),
     countByStatus(user),
     weekProgress(user, isoWeek()),
@@ -163,6 +168,7 @@ async function Focus({
     memberOptions(user.workspaceId),
     listRisks(user, "open"),
     listDecisions(user),
+    listAssumptions(user, "open"),
   ]);
   const scope = parseTeamScope(
     typeof params.team === "string" ? params.team : undefined,
@@ -256,6 +262,11 @@ async function Focus({
                 >
                   {g.isTopPriority && <Star className="size-3.5 text-amber-500" aria-label="Top priority" />}
                   {g.title}
+                  {g.horizon && (
+                    <span className="text-xs text-muted-foreground">
+                      · <HorizonText horizon={g.horizon} />
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}
@@ -337,6 +348,8 @@ async function Focus({
       <KpiPanel kpis={kpis} attention={kpisNeedingAttention} due={kpisDue} />
 
       <RiskPanel risks={openRisks} />
+
+      <AssumptionPanel assumptions={openAssumptions} />
 
       <DecisionPanel decisions={decisions} />
 
@@ -465,6 +478,57 @@ function RiskPanel({ risks }: { risks: Awaited<ReturnType<typeof listRisks>> }) 
                 {r.objective ? r.objective.title : "Whole strategy"}
                 {r.owner ? ` · ${r.owner.name}` : " · no owner"}
               </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Shown only when an assumption needs a look: a tripwire has gone off, or a review is due. */
+function AssumptionPanel({ assumptions }: { assumptions: Awaited<ReturnType<typeof listAssumptions>> }) {
+  const today = dateCode();
+  const alerts = assumptionAlerts(assumptions, today, latestReading);
+  const shown = sortAssumptions([...new Set([...alerts.tripped, ...alerts.reviewDue])], today, latestReading).slice(0, 5);
+  if (shown.length === 0) return null;
+  const tripped = new Set(alerts.tripped);
+  return (
+    <section className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-medium">
+          Assumptions{" "}
+          <span className="text-muted-foreground">
+            {[
+              alerts.tripped.length > 0 && `${alerts.tripped.length} tripped`,
+              alerts.reviewDue.length > 0 && `${alerts.reviewDue.length} due for review`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </h2>
+        <Link href="/assumptions" className="text-sm underline">
+          All assumptions
+        </Link>
+      </div>
+      <ul className="grid gap-2">
+        {shown.map((a) => (
+          <li key={a.id}>
+            <Link
+              href={`/assumptions/${a.id}`}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-background px-4 py-3 text-sm transition-colors hover:border-foreground/30"
+            >
+              {tripped.has(a) ? (
+                <TripwireBadge state="tripped" />
+              ) : (
+                <span className="text-xs font-medium text-amber-700 dark:text-amber-400">Review due</span>
+              )}
+              <span className="font-medium">{a.statement}</span>
+              {tripped.has(a) && a.kpi && (
+                <span className="text-muted-foreground">
+                  {describeTripwire(a, a.kpi)} · latest {formatKpiValue(latestReading(a)!, a.kpi.unit)}
+                </span>
+              )}
             </Link>
           </li>
         ))}

@@ -180,6 +180,9 @@ export const teamMember = pgTable(
   ],
 );
 
+/** The three horizons of growth, as stored. Labels live in src/lib/horizon.ts. */
+export const horizons = ["core", "emerging", "options"] as const;
+
 const workspaceId = () =>
   text("workspace_id")
     .notNull()
@@ -229,6 +232,12 @@ export const objective = pgTable(
      * around 70% counts as success). After Google's committed and aspirational OKRs.
      */
     kind: text("kind", { enum: ["committed", "stretch"] }).notNull().default("committed"),
+    /**
+     * Which horizon of growth it belongs to: defend and extend today's business,
+     * build the next one, or explore future bets. Empty until someone tags it.
+     * After Baghai, Coley and White's Three Horizons (1999).
+     */
+    horizon: text("horizon", { enum: horizons }),
     /** Candidate scores, 1 (low) to 10 (high). Ranked by impact × confidence ÷ effort. */
     impact: integer("impact"),
     confidence: integer("confidence"),
@@ -319,6 +328,13 @@ export const strategy = pgTable("strategy", {
   /** The one denominator that best drives the economics, as in "profit per ___". */
   economicEngine: text("economic_engine"),
   economicEngineWhy: text("economic_engine_why"),
+  /**
+   * The target mix of goals across the three horizons, in whole percentages
+   * adding up to 100. Empty means the common 70/20/10 rule of thumb.
+   */
+  horizonCore: integer("horizon_core"),
+  horizonEmerging: integer("horizon_emerging"),
+  horizonOptions: integer("horizon_options"),
   ...timestamps,
 });
 
@@ -793,6 +809,63 @@ export const decisionRelations = relations(decision, ({ one }) => ({
   createdBy: one(user, { fields: [decision.createdById], references: [user.id], relationName: "decisionAuthor" }),
   objective: one(objective, { fields: [decision.objectiveId], references: [objective.id] }),
   supersedes: one(decision, { fields: [decision.supersedesId], references: [decision.id], relationName: "supersedes" }),
+}));
+
+/* ---------- Assumptions register ---------- */
+
+export const assumptionStatuses = ["open", "confirmed", "disproved", "retired"] as const;
+export const assumptionConfidence = ["untested", "holding", "shaky", "disproved"] as const;
+export const tripwireDirections = ["above", "below"] as const;
+
+/**
+ * Something that would have to be true for the strategy (or one part of it)
+ * to work. After A.G. Lafley and Roger Martin's "what would have to be true"
+ * (Playing to Win, 2013) and Rita McGrath and Ian MacMillan's
+ * discovery-driven planning (HBR, 1995): write the assumptions down, test
+ * them, and watch for the signal that one has stopped holding.
+ */
+export const assumption = pgTable(
+  "assumption",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    statement: text("statement").notNull(),
+    /** Why it matters: what breaks if it turns out false. */
+    why: text("why"),
+    /** The strategy element it sits behind. Empty, with no objective, means the strategy as a whole. */
+    elementId: text("element_id").references(() => strategyElement.id, { onDelete: "set null" }),
+    /** The objective it sits behind. */
+    objectiveId: text("objective_id").references(() => objective.id, { onDelete: "set null" }),
+    ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+    /** How it will be tested, or what evidence would settle it. */
+    testPlan: text("test_plan"),
+    /** What the evidence says so far. */
+    confidence: text("confidence", { enum: assumptionConfidence }).notNull().default("untested"),
+    /** When to look at it again, "YYYY-MM-DD". */
+    reviewOn: text("review_on"),
+    /** Tripwire: alert when this KPI's latest reading goes above or below the value. */
+    kpiId: text("kpi_id").references(() => kpi.id, { onDelete: "set null" }),
+    tripwireValue: doublePrecision("tripwire_value"),
+    tripwireWhen: text("tripwire_when", { enum: tripwireDirections }),
+    status: text("status", { enum: assumptionStatuses }).notNull().default("open"),
+    /** What showed it was confirmed or disproved, or why it was retired. */
+    resolutionNote: text("resolution_note"),
+    resolvedAt: ts("resolved_at"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("assumption_workspace_status_idx").on(t.workspaceId, t.status),
+    index("assumption_kpi_idx").on(t.kpiId),
+  ],
+);
+
+export const assumptionRelations = relations(assumption, ({ one }) => ({
+  element: one(strategyElement, { fields: [assumption.elementId], references: [strategyElement.id] }),
+  objective: one(objective, { fields: [assumption.objectiveId], references: [objective.id] }),
+  owner: one(user, { fields: [assumption.ownerId], references: [user.id], relationName: "assumptionOwner" }),
+  createdBy: one(user, { fields: [assumption.createdById], references: [user.id], relationName: "assumptionAuthor" }),
+  kpi: one(kpi, { fields: [assumption.kpiId], references: [kpi.id] }),
 }));
 
 /* ---------- Weekly team meeting and issues ---------- */

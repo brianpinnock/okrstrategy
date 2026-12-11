@@ -1,5 +1,6 @@
 import { confidenceSignal, worstSignal } from "./confidence";
 import { type KpiStatus, type Trend, formatKpiValue, statusLabel } from "./kpi";
+import { DEFAULT_MIX, type Horizon, type Mix, horizonInfo, horizonMix, mixLine, mixVerdict } from "./horizon";
 import { formatPercent, objectiveProgress } from "./progress";
 import { type ElementKind, elementKinds } from "./strategy";
 
@@ -22,6 +23,7 @@ export type GoalInput = {
   status: "candidate" | "active" | "parked" | "closed";
   isTopPriority: boolean;
   kind: "committed" | "stretch";
+  horizon?: Horizon | null;
   parentId: string | null;
   choiceId: string | null;
   parkedReason: string | null;
@@ -61,6 +63,8 @@ export type OnePageInput = {
   elements: { id: string; kind: ElementKind; text: string }[];
   goals: GoalInput[];
   kpis: KpiInput[];
+  /** The target mix across the horizons; the 70/20/10 rule of thumb when left out. */
+  horizonTarget?: Mix;
 };
 
 export type Flag = "low" | "falling" | null;
@@ -75,6 +79,7 @@ export type OnePageObjective = {
   owner: string;
   /** The annual goal it serves, if any. */
   serves: string | null;
+  horizon: Horizon | null;
 };
 
 export type OnePage = {
@@ -95,7 +100,16 @@ export type OnePage = {
     lists: { kind: ElementKind; label: string; items: string[] }[];
     momentum: string[];
   };
-  annualGoals: { id: string; title: string; progress: number; choice: string | null; quarterly: number }[];
+  annualGoals: {
+    id: string;
+    title: string;
+    progress: number;
+    choice: string | null;
+    quarterly: number;
+    horizon: Horizon | null;
+  }[];
+  /** This year's goals and this quarter's objectives across the horizons, in one line; null when none is tagged. */
+  horizonMix: { line: string; verdict: string } | null;
   /** Objectives for the quarter, whole workspace first, then each team by name. */
   byTeam: { team: string | null; objectives: OnePageObjective[] }[];
   kpis: {
@@ -149,6 +163,7 @@ export function buildOnePage(input: OnePageInput): OnePage {
       stretch: g.kind === "stretch",
       owner: g.owner.name,
       serves: g.parentId ? (annualTitle.get(g.parentId) ?? null) : null,
+      horizon: g.horizon ?? null,
     });
   }
   for (const group of groups.values()) {
@@ -211,12 +226,20 @@ export function buildOnePage(input: OnePageInput): OnePage {
       progress: objectiveProgress(g.keyResults),
       choice: g.choiceId ? (elementText.get(g.choiceId) ?? null) : null,
       quarterly: thisQuarter.filter((q) => q.parentId === g.id).length,
+      horizon: g.horizon ?? null,
     })),
+    horizonMix: null,
     byTeam: quarterGroups,
     kpis,
     notDoing,
     empty: false,
   };
+  const mix = horizonMix(
+    [...annual, ...thisQuarter].map((g) => ({ horizon: g.horizon ?? null, progress: objectiveProgress(g.keyResults) })),
+  );
+  if (mix.byCount) {
+    page.horizonMix = { line: mixLine(mix), verdict: mixVerdict(mix, input.horizonTarget ?? DEFAULT_MIX).text };
+  }
   page.empty =
     !why.purpose &&
     !why.longTermGoal &&
@@ -259,16 +282,23 @@ export function onePageCsv(page: OnePage): string {
   if (page.strategy.economicEngine) add("Economic engine", page.strategy.economicEngine);
   page.strategy.momentum.forEach((step, i) => add("Momentum loop", step, `Step ${i + 1}`));
   for (const g of page.annualGoals) {
-    add(`Goals for ${page.year}`, g.title, g.choice ? `Serves: ${g.choice}` : null, null, formatPercent(g.progress));
+    const detail = [g.horizon ? horizonInfo[g.horizon].label : null, g.choice ? `Serves: ${g.choice}` : null].filter(Boolean).join("; ");
+    add(`Goals for ${page.year}`, g.title, detail || null, null, formatPercent(g.progress));
   }
   for (const group of page.byTeam) {
     for (const o of group.objectives) {
-      const detail = [o.isTopPriority ? "Top priority" : null, o.stretch ? "Stretch" : null, o.serves ? `Serves: ${o.serves}` : null]
+      const detail = [
+        o.isTopPriority ? "Top priority" : null,
+        o.stretch ? "Stretch" : null,
+        o.horizon ? horizonInfo[o.horizon].label : null,
+        o.serves ? `Serves: ${o.serves}` : null,
+      ]
         .filter(Boolean)
         .join("; ");
       add(`Objectives ${page.quarter}`, o.title, detail || null, flagText(o.flag) || null, formatPercent(o.progress), o.owner, group.team ?? "Whole workspace");
     }
   }
+  if (page.horizonMix) add("Horizons", page.horizonMix.line, page.horizonMix.verdict);
   for (const k of page.kpis) {
     const detail = [k.value ? `Now ${k.value}` : "No readings", k.target ? `target ${k.target}` : null, k.isEngine ? "economic engine" : null]
       .filter(Boolean)

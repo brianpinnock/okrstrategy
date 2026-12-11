@@ -26,8 +26,22 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1797008784050,
-      "tag": "0003_issues",
+      "when": 1797008090013,
+      "tag": "0003_horizons",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797009538458,
+      "tag": "0004_assumptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797009790862,
+      "tag": "0005_issues",
       "breakpoints": true
     }
   ]

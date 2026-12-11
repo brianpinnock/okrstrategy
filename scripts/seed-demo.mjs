@@ -187,8 +187,8 @@ try {
         .returning();
       return row.id;
     };
-    const serviceGoal = await goal({ level: "annual", period: String(year), title: "Make service the heart of the business", choiceId: plan });
-    const capacityGoal = await goal({ level: "annual", period: String(year), title: "Run every workshop at full, profitable capacity", choiceId: sameDay, kpiId: profitKpi });
+    const serviceGoal = await goal({ level: "annual", period: String(year), title: "Make service the heart of the business", choiceId: plan, horizon: "emerging" });
+    const capacityGoal = await goal({ level: "annual", period: String(year), title: "Run every workshop at full, profitable capacity", choiceId: sameDay, kpiId: profitKpi, horizon: "core" });
 
     const keyResults = async (objectiveId, krs) => {
       for (const kr of krs) {
@@ -221,19 +221,20 @@ try {
       }
     };
 
-    const fast = await goal({ title: "Fix most bikes the same day", period: quarter, teamId: workshop.id, owner: ama, parentId: capacityGoal, kpiId: sameDayKpi, isTopPriority: true });
+    const fast = await goal({ title: "Fix most bikes the same day", period: quarter, teamId: workshop.id, owner: ama, parentId: capacityGoal, kpiId: sameDayKpi, isTopPriority: true, horizon: "core" });
     await keyResults(fast, [
       { title: "Repairs finished the same day", start: 52, target: 80, unit: "%", by: ama, history: [[55, 8], [58, 8], [61, 7], [60, 7], [63, 6], [59, 5, "Two mechanics off sick"], [57, 4, "Parts delay on e-bike motors"]] },
       { title: "Average wait for a repair", start: 3, target: 1, unit: "days", by: ama, history: [[2.8, 7], [2.5, 7], [2.2, 7], [2, 7], [1.8, 7], [1.9, 6], [2.1, 5]] },
       { title: "Common parts in stock every morning", start: 70, target: 95, unit: "%", by: ama, history: [[74, 8], [80, 8], [85, 8], [88, 8], [90, 8], [89, 7], [86, 6, "Supplier switched couriers"]] },
     ]);
 
-    const launch = await goal({ title: "Launch the service plan", period: quarter, teamId: growth.id, owner: leo, parentId: serviceGoal, kpiId: planKpi, kind: "stretch", isTopPriority: true });
+    const launch = await goal({ title: "Launch the service plan", period: quarter, teamId: growth.id, owner: leo, parentId: serviceGoal, kpiId: planKpi, kind: "stretch", isTopPriority: true, horizon: "emerging" });
     await keyResults(launch, [
       { title: "Service-plan members", start: 0, target: 300, unit: "members", by: leo, history: [[12, 6], [30, 6], [51, 7], [74, 7], [98, 8], [121, 8], [140, 8], [163, 8, "Referral offer is working"]] },
       { title: "Members who cancel in their first month", start: 10, target: 3, unit: "%", by: leo, history: [[9, 6], [7, 6], [6, 7], [5, 7], [4.5, 8]] },
     ]);
 
+    // Left without a horizon, so there is one to tag.
     const second = await goal({ title: "Open the second workshop", period: quarter, owner: me, parentId: capacityGoal, isTopPriority: true });
     await keyResults(second, [
       { title: "Fit-out complete", start: 0, target: 100, unit: "%", history: [[10, 8], [25, 8], [40, 7], [55, 7], [70, 7], [80, 7]] },
@@ -248,6 +249,7 @@ try {
         title: "Offer fleet servicing to local delivery firms",
         period: `${q === 4 ? year + 1 : year}-Q${q === 4 ? 1 : q + 1}`,
         status: "candidate",
+        horizon: "options",
         impact: 8,
         confidence: 6,
         effort: 5,
@@ -373,6 +375,65 @@ try {
         objectiveId: fast,
         createdAt: ago(2),
       }),
+    ]);
+
+    /* Assumptions: what would have to be true, with one tripwire already gone off */
+    await tx.insert(s.assumption).values([
+      {
+        workspaceId,
+        createdById: me.id,
+        statement: "We can finish most repairs within two hours with the mechanics we have",
+        why: "Same-day repair is how we win. If we can't do it at today's staffing, the choice needs more people or a narrower promise.",
+        elementId: sameDay,
+        ownerId: ama.id,
+        testPlan: "Track same-day repairs weekly; time every job on the workshop board for a month.",
+        confidence: "holding",
+        kpiId: sameDayKpi,
+        tripwireValue: 60,
+        tripwireWhen: "below",
+        reviewOn: dateCode(new Date(today.getTime() + 21 * DAY)),
+        createdAt: ago(60),
+      },
+      {
+        workspaceId,
+        createdById: me.id,
+        statement: "Commuters will pay a fixed monthly price to keep their bike running",
+        why: "The service plan is half of how we win, and it funds the second workshop.",
+        elementId: plan,
+        ownerId: leo.id,
+        testPlan: "Sign up the first 150 members at full price, with no launch discount.",
+        confidence: "holding",
+        kpiId: planKpi,
+        tripwireValue: 150,
+        tripwireWhen: "below",
+        reviewOn: dateCode(new Date(today.getTime() + 45 * DAY)),
+        createdAt: ago(55),
+      },
+      {
+        workspaceId,
+        createdById: me.id,
+        statement: "We can hire e-bike certified mechanics fast enough to staff the second workshop",
+        why: "Without them the second workshop opens short-handed and same-day repairs fall in both.",
+        objectiveId: second,
+        ownerId: me.id,
+        testPlan: "Advertise two roles now and count qualified applicants within three weeks.",
+        confidence: "shaky",
+        reviewOn: dateCode(ago(1)),
+        createdAt: ago(40),
+      },
+      {
+        workspaceId,
+        createdById: me.id,
+        statement: "Riders who use us once will tell their friends",
+        why: "Word of mouth is the second step of the momentum loop; paid ads would eat the margin.",
+        ownerId: leo.id,
+        testPlan: "Ask every new plan member how they heard of us.",
+        confidence: "holding",
+        status: "confirmed",
+        resolutionNote: "One in four new plan members came through a referral, and NPS rose from 38 to 46.",
+        resolvedAt: ago(5),
+        createdAt: ago(80),
+      },
     ]);
 
     /* This week, and last week's commitments for the weekly meeting */

@@ -470,6 +470,58 @@ export async function challengeDecision(input: string): Promise<OkrReview> {
   return reviewSchema.parse(await askGrok("decision_challenge", DECISION_CHALLENGE_PROMPT, input, reviewResponseSchema, 0.4));
 }
 
+/* ---------- Assumption suggestions ---------- */
+
+export const assumptionSuggestionSchema = z.object({
+  assumptions: z
+    .array(
+      z.object({
+        statement: z.string().min(3).max(300),
+        why: z.string().max(500),
+        test: z.string().max(500),
+      }),
+    )
+    .max(6),
+});
+
+export type AssumptionSuggestion = z.infer<typeof assumptionSuggestionSchema>["assumptions"][number];
+
+const assumptionResponseSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["assumptions"],
+  properties: {
+    assumptions: {
+      type: "array",
+      maxItems: 6,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["statement", "why", "test"],
+        properties: {
+          statement: { type: "string", description: "What would have to be true, as a short present-tense statement." },
+          why: { type: "string", description: "One sentence: what breaks in the strategy if it is false." },
+          test: { type: "string", description: "One sentence: a cheap, quick way to test it or the evidence that would settle it." },
+        },
+      },
+    },
+  },
+};
+
+const ASSUMPTIONS_PROMPT = `You help a team list the assumptions behind their strategy: what would have to be true for their choices to work.
+Rules:
+- Each statement is one short sentence in the present tense, under 25 words, written as something that could turn out false, such as "Commuters will pay a monthly fee to skip the wait".
+- Make them specific to this strategy. Cover different kinds: customers and demand, what the team can do, costs and economics, competitors, and partners or suppliers.
+- Put first the assumptions that the strategy most depends on and that the team is least sure of.
+- For each, say in one sentence what breaks if it is false, and in one sentence how to test it cheaply or what evidence would settle it.
+- Do not repeat or reword assumptions the team has already written.
+- Give 4 to 6. Write in plain English.`;
+
+export async function suggestAssumptions(input: string): Promise<AssumptionSuggestion[]> {
+  return assumptionSuggestionSchema.parse(await askGrok("assumption_suggestions", ASSUMPTIONS_PROMPT, input, assumptionResponseSchema, 0.5))
+    .assumptions;
+}
+
 /* ---------- Weekly meeting notes ---------- */
 
 const meetingBriefResponseSchema = {

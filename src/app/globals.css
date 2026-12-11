@@ -128,3 +128,18 @@
     @apply font-sans;
   }
 }
+/* The one-page strategy prints on a single landscape sheet. */
+@page one-page {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+@media print {
+  .one-page {
+    page: one-page;
+    font-size: 8.5pt;
+  }
+  .one-page section {
+    break-inside: avoid;
+  }
+}

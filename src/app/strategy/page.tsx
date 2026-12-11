@@ -25,6 +25,9 @@ export default function StrategyPage() {
           </p>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
+          <Link href="/strategy/one-page" className={buttonVariants()}>
+            One-page view
+          </Link>
           <Link href="/strategy/edit" className={buttonVariants({ variant: "outline" })}>
             Edit purpose and goal
           </Link>

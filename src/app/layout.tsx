@@ -16,8 +16,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col bg-muted/30">
-        <header className="border-b bg-background">
+      <body className="flex min-h-full flex-col bg-muted/30 print:bg-white">
+        <header className="border-b bg-background print:hidden">
           <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between gap-4 px-4">
             <Link href="/" className="shrink-0 font-semibold tracking-tight">
               OKRStrategy
@@ -27,8 +27,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Suspense>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">{children}</main>
-        <footer className="border-t bg-background py-4 text-center text-xs text-muted-foreground">
+        <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 print:max-w-none print:p-0">{children}</main>
+        <footer className="border-t bg-background py-4 text-center text-xs text-muted-foreground print:hidden">
           Open source under the Apache 2.0 licence
         </footer>
       </body>

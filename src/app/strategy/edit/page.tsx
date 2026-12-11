@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IdentityForm } from "@/components/identity-form";
 import { getIdentity } from "@/lib/okr";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Purpose and long-term goal" };
 
@@ -33,8 +33,8 @@ export default function EditStrategyPage() {
 }
 
 async function Form() {
-  const user = await requireUser();
-  const { identity, values } = await getIdentity(user.id);
+  const user = await requireCurrent();
+  const { identity, values } = await getIdentity(user);
   return (
     <IdentityForm
       identity={identity}

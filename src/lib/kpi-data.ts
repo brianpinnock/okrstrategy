@@ -1,16 +1,17 @@
 import "server-only";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
+import type { Scope } from "@/lib/scope";
 import { kpi, kpiReading, objective, strategyElement } from "@/db/schema";
 import type { Direction, Frequency } from "@/lib/kpi";
 import { type ElementKind, elementKinds } from "@/lib/strategy";
 
 /**
- * Data access for KPIs. Every function takes the signed-in user's id and
- * only ever returns or changes that user's own records.
+ * Data access for KPIs. Every function takes a Scope (who is acting, in which workspace) and
+ * only ever returns or changes records in that workspace.
  */
 
-const ownedKpi = (userId: string, id: string) => and(eq(kpi.id, id), eq(kpi.ownerId, userId));
+const ownedKpi = (s: Scope, id: string) => and(eq(kpi.id, id), eq(kpi.workspaceId, s.workspaceId));
 
 export type KpiInput = {
   name: string;
@@ -25,9 +26,9 @@ export type KpiInput = {
 };
 
 /** Active (or archived) KPIs with their last 12 readings, newest first. */
-export async function listKpis(userId: string, archived = false) {
+export async function listKpis(s: Scope, archived = false) {
   return db.query.kpi.findMany({
-    where: and(eq(kpi.ownerId, userId), archived ? isNotNull(kpi.archivedAt) : isNull(kpi.archivedAt)),
+    where: and(eq(kpi.workspaceId, s.workspaceId), archived ? isNotNull(kpi.archivedAt) : isNull(kpi.archivedAt)),
     orderBy: [desc(kpi.isEngine), asc(kpi.position), asc(kpi.createdAt)],
     with: {
       readings: {
@@ -44,9 +45,9 @@ export async function listKpis(userId: string, archived = false) {
   });
 }
 
-export async function getKpi(userId: string, id: string) {
+export async function getKpi(s: Scope, id: string) {
   return db.query.kpi.findFirst({
-    where: ownedKpi(userId, id),
+    where: ownedKpi(s, id),
     with: {
       readings: { orderBy: [desc(kpiReading.readOn), desc(kpiReading.createdAt)], limit: 52 },
       element: { columns: { id: true, kind: true, text: true } },
@@ -58,19 +59,19 @@ export async function getKpi(userId: string, id: string) {
   });
 }
 
-async function ownsElement(userId: string, elementId: string | null) {
+async function ownsElement(s: Scope, elementId: string | null) {
   if (!elementId) return true;
   const row = await db.query.strategyElement.findFirst({
-    where: and(eq(strategyElement.id, elementId), eq(strategyElement.ownerId, userId)),
+    where: and(eq(strategyElement.id, elementId), eq(strategyElement.workspaceId, s.workspaceId)),
     columns: { id: true },
   });
   return Boolean(row);
 }
 
 /** Only one KPI measures the economic engine; marking another unmarks the rest. */
-async function clearEngine(userId: string, exceptId?: string) {
+async function clearEngine(s: Scope, exceptId?: string) {
   const rows = await db.query.kpi.findMany({
-    where: and(eq(kpi.ownerId, userId), eq(kpi.isEngine, true)),
+    where: and(eq(kpi.workspaceId, s.workspaceId), eq(kpi.isEngine, true)),
     columns: { id: true },
   });
   for (const row of rows) {
@@ -78,75 +79,75 @@ async function clearEngine(userId: string, exceptId?: string) {
   }
 }
 
-export async function createKpi(userId: string, data: KpiInput): Promise<string | null> {
-  if (!(await ownsElement(userId, data.elementId))) return null;
-  if (data.isEngine) await clearEngine(userId);
-  const [row] = await db.insert(kpi).values({ ownerId: userId, ...data }).returning({ id: kpi.id });
+export async function createKpi(s: Scope, data: KpiInput): Promise<string | null> {
+  if (!(await ownsElement(s, data.elementId))) return null;
+  if (data.isEngine) await clearEngine(s);
+  const [row] = await db.insert(kpi).values({ ownerId: s.userId, workspaceId: s.workspaceId, ...data }).returning({ id: kpi.id });
   return row.id;
 }
 
-export async function updateKpi(userId: string, id: string, data: KpiInput): Promise<boolean> {
-  if (!(await ownsElement(userId, data.elementId))) return false;
-  if (data.isEngine) await clearEngine(userId, id);
-  const result = await db.update(kpi).set(data).where(ownedKpi(userId, id)).returning({ id: kpi.id });
+export async function updateKpi(s: Scope, id: string, data: KpiInput): Promise<boolean> {
+  if (!(await ownsElement(s, data.elementId))) return false;
+  if (data.isEngine) await clearEngine(s, id);
+  const result = await db.update(kpi).set(data).where(ownedKpi(s, id)).returning({ id: kpi.id });
   return result.length > 0;
 }
 
 /** Records a value. A second reading for the same date replaces the first. */
 export async function addReading(
-  userId: string,
+  s: Scope,
   kpiId: string,
   data: { readOn: string; value: number; note: string | null },
 ): Promise<boolean> {
-  const owner = await db.query.kpi.findFirst({ where: ownedKpi(userId, kpiId), columns: { id: true } });
+  const owner = await db.query.kpi.findFirst({ where: ownedKpi(s, kpiId), columns: { id: true } });
   if (!owner) return false;
   const existing = await db.query.kpiReading.findFirst({
     where: and(eq(kpiReading.kpiId, kpiId), eq(kpiReading.readOn, data.readOn)),
     columns: { id: true },
   });
   if (existing) {
-    await db.update(kpiReading).set({ ...data, authorId: userId }).where(eq(kpiReading.id, existing.id));
+    await db.update(kpiReading).set({ ...data, authorId: s.userId }).where(eq(kpiReading.id, existing.id));
   } else {
-    await db.insert(kpiReading).values({ kpiId, authorId: userId, ...data });
+    await db.insert(kpiReading).values({ kpiId, authorId: s.userId, ...data });
   }
   return true;
 }
 
-export async function deleteReading(userId: string, readingId: string): Promise<string | null> {
+export async function deleteReading(s: Scope, readingId: string): Promise<string | null> {
   const [row] = await db
     .select({ id: kpiReading.id, kpiId: kpiReading.kpiId })
     .from(kpiReading)
     .innerJoin(kpi, eq(kpiReading.kpiId, kpi.id))
-    .where(and(eq(kpiReading.id, readingId), eq(kpi.ownerId, userId)));
+    .where(and(eq(kpiReading.id, readingId), eq(kpi.workspaceId, s.workspaceId)));
   if (!row) return null;
   await db.delete(kpiReading).where(eq(kpiReading.id, row.id));
   return row.kpiId;
 }
 
-export async function setArchived(userId: string, id: string, archived: boolean) {
+export async function setArchived(s: Scope, id: string, archived: boolean) {
   await db
     .update(kpi)
     .set({ archivedAt: archived ? new Date() : null, ...(archived ? { isEngine: false } : {}) })
-    .where(ownedKpi(userId, id));
+    .where(ownedKpi(s, id));
 }
 
-export async function deleteKpi(userId: string, id: string) {
-  await db.delete(kpi).where(ownedKpi(userId, id));
+export async function deleteKpi(s: Scope, id: string) {
+  await db.delete(kpi).where(ownedKpi(s, id));
 }
 
 /** Active KPIs an objective can be set to move. */
-export async function kpiOptions(userId: string) {
+export async function kpiOptions(s: Scope) {
   return db.query.kpi.findMany({
-    where: and(eq(kpi.ownerId, userId), isNull(kpi.archivedAt)),
+    where: and(eq(kpi.workspaceId, s.workspaceId), isNull(kpi.archivedAt)),
     columns: { id: true, name: true },
     orderBy: [desc(kpi.isEngine), asc(kpi.position), asc(kpi.createdAt)],
   });
 }
 
 /** Strategy elements a KPI can track, in the order the strategy reads. */
-export async function elementOptions(userId: string) {
+export async function elementOptions(s: Scope) {
   const rows = await db.query.strategyElement.findMany({
-    where: eq(strategyElement.ownerId, userId),
+    where: eq(strategyElement.workspaceId, s.workspaceId),
     columns: { id: true, kind: true, text: true, position: true },
   });
   const order = Object.keys(elementKinds) as ElementKind[];
@@ -154,14 +155,14 @@ export async function elementOptions(userId: string) {
 }
 
 /** Links an objective to the KPI it is meant to move, or unlinks it. */
-export async function setObjectiveKpi(userId: string, objectiveId: string, kpiId: string | null) {
+export async function setObjectiveKpi(s: Scope, objectiveId: string, kpiId: string | null) {
   if (kpiId) {
-    const owner = await db.query.kpi.findFirst({ where: ownedKpi(userId, kpiId), columns: { id: true } });
+    const owner = await db.query.kpi.findFirst({ where: ownedKpi(s, kpiId), columns: { id: true } });
     if (!owner) return false;
   }
   await db
     .update(objective)
     .set({ kpiId })
-    .where(and(eq(objective.id, objectiveId), eq(objective.ownerId, userId)));
+    .where(and(eq(objective.id, objectiveId), eq(objective.workspaceId, s.workspaceId)));
   return true;
 }

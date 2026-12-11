@@ -8,7 +8,7 @@ import { KpiSparkline, KpiStatusBadge, KpiTrend } from "@/components/kpi";
 import { KPI_GUIDE, formatKpiValue, frequencyLabel } from "@/lib/kpi";
 import { listKpis } from "@/lib/kpi-data";
 import { summarise } from "@/lib/kpi-view";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 import { elementKinds } from "@/lib/strategy";
 
 export const metadata: Metadata = { title: "KPIs" };
@@ -41,9 +41,9 @@ async function KpiList({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [user, params] = await Promise.all([requireUser(), searchParams]);
+  const [user, params] = await Promise.all([requireCurrent(), searchParams]);
   const archived = params.show === "archived";
-  const rows = await listKpis(user.id, archived);
+  const rows = await listKpis(user, archived);
   const kpis = rows.map((k) => ({ ...k, summary: summarise(k) }));
   const due = kpis.filter((k) => k.summary.due).length;
 

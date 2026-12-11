@@ -12,7 +12,7 @@ import { dateCode, directionLabel, formatKpiValue, frequencyLabel, kpiStatus, pa
 import { elementOptions, getKpi } from "@/lib/kpi-data";
 import { summarise } from "@/lib/kpi-view";
 import { getStrategy } from "@/lib/okr";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 import { elementKinds } from "@/lib/strategy";
 import { archiveKpiAction, deleteKpiAction, deleteReadingAction } from "../actions";
 
@@ -37,11 +37,11 @@ const levelName = { annual: "Annual goal", quarterly: "Objective" } as const;
 const objectiveStatus = { candidate: "Candidate", active: "Active", parked: "Not doing", closed: "Closed" } as const;
 
 async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
-  const [user, { id }] = await Promise.all([requireUser(), params]);
+  const [user, { id }] = await Promise.all([requireCurrent(), params]);
   const [k, elements, { strategy }] = await Promise.all([
-    getKpi(user.id, id),
-    elementOptions(user.id),
-    getStrategy(user.id),
+    getKpi(user, id),
+    elementOptions(user),
+    getStrategy(user),
   ]);
   if (!k) notFound();
   const summary = summarise(k);

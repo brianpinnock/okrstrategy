@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import * as weekly from "@/lib/actions-data";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrent } from "@/lib/session";
 import { ACTION_LIMIT, isWeekCode } from "@/lib/week";
 import type { FormState } from "@/app/objectives/actions";
 
 async function signedInUser() {
-  const user = await getCurrentUser();
+  const user = await getCurrent();
   if (!user) redirect("/sign-in");
   return user;
 }
@@ -37,7 +37,7 @@ export async function addActionAction(_prev: FormState, formData: FormData): Pro
       values: { text: String(formData.get("text") ?? ""), keyResultId: String(formData.get("keyResultId") ?? "") },
     };
   }
-  const result = await weekly.addAction(user.id, parsed.data);
+  const result = await weekly.addAction(user, parsed.data);
   if (result === "limit") {
     return {
       error: `This week already has ${ACTION_LIMIT} open actions. Finish one, move one on, or drop one first.`,
@@ -53,13 +53,13 @@ const idOf = (formData: FormData) => String(formData.get("actionId") ?? "");
 
 export async function toggleActionAction(formData: FormData) {
   const user = await signedInUser();
-  await weekly.toggleAction(user.id, idOf(formData));
+  await weekly.toggleAction(user, idOf(formData));
   refresh();
 }
 
 export async function carryOverAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await signedInUser();
-  const result = await weekly.carryOver(user.id, idOf(formData));
+  const result = await weekly.carryOver(user, idOf(formData));
   if (result === "limit") return { error: `Next week already has ${ACTION_LIMIT} open actions.` };
   refresh();
   return { savedAt: Date.now() };
@@ -67,7 +67,7 @@ export async function carryOverAction(_prev: FormState, formData: FormData): Pro
 
 export async function deleteActionAction(formData: FormData) {
   const user = await signedInUser();
-  await weekly.deleteAction(user.id, idOf(formData));
+  await weekly.deleteAction(user, idOf(formData));
   refresh();
 }
 
@@ -82,7 +82,7 @@ export async function saveWeekReviewAction(_prev: FormState, formData: FormData)
   const parsed = reviewSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const { week: code, ...data } = parsed.data;
-  await weekly.saveWeekReview(user.id, code, data);
+  await weekly.saveWeekReview(user, code, data);
   refresh();
   return { savedAt: Date.now() };
 }

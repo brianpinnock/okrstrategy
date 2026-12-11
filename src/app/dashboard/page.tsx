@@ -17,7 +17,7 @@ import { KpiStatusBadge } from "@/components/kpi";
 import { countByStatus, listObjectives } from "@/lib/okr";
 import { isoWeek } from "@/lib/week";
 import { currentPeriod, objectiveProgress } from "@/lib/progress";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -87,12 +87,12 @@ function Slots({ used, limit }: { used: number; limit: number }) {
 }
 
 async function Focus() {
-  const user = await requireUser();
+  const user = await requireCurrent();
   const [active, counts, week, kpiRows] = await Promise.all([
-    listObjectives(user.id, "active"),
-    countByStatus(user.id),
-    weekProgress(user.id, isoWeek()),
-    listKpis(user.id),
+    listObjectives(user, "active"),
+    countByStatus(user),
+    weekProgress(user, isoWeek()),
+    listKpis(user),
   ]);
   const kpis = kpiRows.map((k) => ({ ...k, summary: summarise(k) })).sort(byStatus);
   const kpisNeedingAttention = kpis.filter(

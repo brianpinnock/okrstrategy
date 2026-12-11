@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { KpiForm } from "@/components/kpi-forms";
 import { elementOptions } from "@/lib/kpi-data";
 import { getStrategy } from "@/lib/okr";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 import { elementKinds } from "@/lib/strategy";
 
 export const metadata: Metadata = { title: "Add KPI" };
@@ -28,8 +28,8 @@ export default function NewKpiPage() {
 }
 
 async function NewKpiForm() {
-  const user = await requireUser();
-  const [elements, { strategy }] = await Promise.all([elementOptions(user.id), getStrategy(user.id)]);
+  const user = await requireCurrent();
+  const [elements, { strategy }] = await Promise.all([elementOptions(user), getStrategy(user)]);
   return (
     <KpiForm
       elements={elements.map((e) => ({ id: e.id, group: elementKinds[e.kind].label, text: e.text }))}

@@ -7,7 +7,7 @@ import { grokEnabled } from "@/lib/grok";
 import { annualGoalOptions, strategyChoiceOptions } from "@/lib/okr";
 import { elementKinds } from "@/lib/strategy";
 import { currentPeriod } from "@/lib/progress";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Add candidate" };
 
@@ -34,10 +34,10 @@ async function SignedInForm({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [user, params] = await Promise.all([requireUser(), searchParams]);
+  const [user, params] = await Promise.all([requireCurrent(), searchParams]);
   const [annualGoals, choices] = await Promise.all([
-    annualGoalOptions(user.id),
-    strategyChoiceOptions(user.id),
+    annualGoalOptions(user),
+    strategyChoiceOptions(user),
   ]);
   const parent = typeof params.parent === "string" ? params.parent : undefined;
   return (

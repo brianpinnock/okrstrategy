@@ -11,7 +11,7 @@ import { currentYear } from "@/lib/cascade";
 import { periodReview, reviewPeriods } from "@/lib/okr";
 import { currentPeriod, objectiveProgress } from "@/lib/progress";
 import { bandLabel, gradeBand, periodSummary, suggestedGrade } from "@/lib/review";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 import { reopenObjectiveAction } from "../objectives/actions";
 
 export const metadata: Metadata = { title: "Review" };
@@ -36,12 +36,12 @@ function Grade({ score }: { score: number }) {
 }
 
 async function Review({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [user, params] = await Promise.all([requireUser(), searchParams]);
-  const periods = await reviewPeriods(user.id);
+  const [user, params] = await Promise.all([requireCurrent(), searchParams]);
+  const periods = await reviewPeriods(user);
   const fallback = periods.includes(currentPeriod()) ? currentPeriod() : (periods[0] ?? currentPeriod());
   const period =
     typeof params.period === "string" && /^\d{4}(-Q[1-4])?$/.test(params.period) ? params.period : fallback;
-  const { active, closed, parked } = await periodReview(user.id, period);
+  const { active, closed, parked } = await periodReview(user, period);
   const summary = periodSummary(closed);
   const overrides = [...active, ...closed].flatMap((o) => o.overrides.map((ov) => ({ ...ov, title: o.title })));
   const addedOnTop = [...active, ...closed].filter((o) => o.addedReason);

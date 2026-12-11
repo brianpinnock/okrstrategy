@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StrategyForm } from "@/components/strategy-form";
 import { getStrategy } from "@/lib/okr";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 import { type ElementKind, elementKinds } from "@/lib/strategy";
 
 export const metadata: Metadata = { title: "Edit strategy" };
@@ -34,8 +34,8 @@ export default function EditStrategyCorePage() {
 }
 
 async function Form() {
-  const user = await requireUser();
-  const { strategy, elements } = await getStrategy(user.id);
+  const user = await requireCurrent();
+  const { strategy, elements } = await getStrategy(user);
   const lists = Object.fromEntries(
     (Object.keys(elementKinds) as ElementKind[]).map((kind) => [
       kind,

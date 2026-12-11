@@ -7,7 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddActionForm, CarryOverButton, WeekReviewForm } from "@/components/week-forms";
 import { activeKeyResults, getWeek } from "@/lib/actions-data";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 import { ACTION_LIMIT, isWeekCode, isoWeek, needsCheckIn, shiftWeek, weekLabel } from "@/lib/week";
 import { deleteActionAction, toggleActionAction } from "./actions";
 
@@ -28,13 +28,13 @@ async function Week({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [user, params] = await Promise.all([requireUser(), searchParams]);
+  const [user, params] = await Promise.all([requireCurrent(), searchParams]);
   const today = isoWeek();
   const week = typeof params.week === "string" && isWeekCode(params.week) ? params.week : today;
   const isCurrent = week === today;
   const [{ actions, review }, keyResults] = await Promise.all([
-    getWeek(user.id, week),
-    activeKeyResults(user.id),
+    getWeek(user, week),
+    activeKeyResults(user),
   ]);
   const open = actions.filter((a) => !a.done);
   const done = actions.filter((a) => a.done);

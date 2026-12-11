@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { candidateScore, rankCandidates } from "@/lib/focus";
 import { listObjectives } from "@/lib/okr";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Candidates" };
 
@@ -32,8 +32,8 @@ export default function CandidatesPage() {
 }
 
 async function CandidateList() {
-  const user = await requireUser();
-  const candidates = rankCandidates(await listObjectives(user.id, "candidate"));
+  const user = await requireCurrent();
+  const candidates = rankCandidates(await listObjectives(user, "candidate"));
 
   if (candidates.length === 0) {
     return (

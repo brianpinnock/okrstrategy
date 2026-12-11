@@ -19,7 +19,7 @@ import { bandLabel, gradeBand } from "@/lib/review";
 import { checkDraft } from "@/lib/okr-checks";
 import { ConfidenceAlert, ConfidenceSparkline, KindBadge } from "@/components/confidence";
 import { keyResultProgress, objectiveProgress } from "@/lib/progress";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 import { kpiOptions } from "@/lib/kpi-data";
 import { setObjectiveKpiAction } from "@/app/kpis/actions";
 import {
@@ -63,8 +63,8 @@ function withUnit(value: number, unit: string | null) {
 }
 
 async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, user] = await Promise.all([params, requireUser()]);
-  const objective = await getObjective(user.id, id);
+  const [{ id }, user] = await Promise.all([params, requireCurrent()]);
+  const objective = await getObjective(user, id);
   if (!objective) notFound();
 
   const isActive = objective.status === "active";
@@ -77,16 +77,16 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
   const objectiveSignal = worstSignal([...krSignals.values()]);
   const draftChecks = checkDraft({ title: objective.title, keyResults: objective.keyResults });
   const [annualGoals, choices, kpis] = await Promise.all([
-    objective.level === "quarterly" ? annualGoalOptions(user.id) : [],
-    objective.level === "annual" ? strategyChoiceOptions(user.id) : [],
-    objective.status === "closed" ? [] : kpiOptions(user.id),
+    objective.level === "quarterly" ? annualGoalOptions(user) : [],
+    objective.level === "annual" ? strategyChoiceOptions(user) : [],
+    objective.status === "closed" ? [] : kpiOptions(user),
   ]);
   const score = candidateScore(objective);
 
   // Ask the activation questions we already know about up front.
   let activation: ActivateState = {};
   if (objective.status === "candidate") {
-    const running = await activeInPeriod(user.id, objective.period);
+    const running = await activeInPeriod(user, objective.period);
     const check = activationCheck({
       period: objective.period,
       activeCount: running.length,

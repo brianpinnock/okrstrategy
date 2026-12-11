@@ -8,7 +8,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field } from "@/components/field";
 import { authClient } from "@/lib/auth-client";
 
-export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
+/** Only same-site paths, so a link can't bounce people to another site after signing in. */
+function safeNext(next: string | undefined) {
+  return next && /^\/(?![\/\\])/.test(next) ? next : "/dashboard";
+}
+
+export function AuthForm({ mode, next }: { mode: "sign-in" | "sign-up"; next?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -30,7 +35,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         setError(result.error.message ?? "Something went wrong. Please try again.");
         return;
       }
-      router.push("/dashboard");
+      router.push(safeNext(next));
       router.refresh();
     });
   }
@@ -65,7 +70,10 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
           </Button>
           <p className="text-center text-sm text-muted-foreground">
             {signUp ? "Already have an account? " : "New here? "}
-            <Link href={signUp ? "/sign-in" : "/sign-up"} className="underline">
+            <Link
+              href={`${signUp ? "/sign-in" : "/sign-up"}${next ? `?next=${encodeURIComponent(next)}` : ""}`}
+              className="underline"
+            >
               {signUp ? "Sign in" : "Create an account"}
             </Link>
           </p>

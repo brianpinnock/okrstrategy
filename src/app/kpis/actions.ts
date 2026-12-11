@@ -6,10 +6,10 @@ import { z } from "zod";
 import type { FormState } from "@/app/objectives/actions";
 import { isDateCode, limitsProblem } from "@/lib/kpi";
 import * as kpis from "@/lib/kpi-data";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrent } from "@/lib/session";
 
 async function signedInUser() {
-  const user = await getCurrentUser();
+  const user = await getCurrent();
   if (!user) redirect("/sign-in");
   return user;
 }
@@ -80,12 +80,12 @@ export async function saveKpiAction(_prev: FormState, formData: FormData): Promi
     return { fieldErrors: z.flattenError(parsed.error).fieldErrors, values: submittedValues(formData) };
   }
   if (id) {
-    const ok = await kpis.updateKpi(user.id, id, parsed.data);
+    const ok = await kpis.updateKpi(user, id, parsed.data);
     if (!ok) return { error: "Couldn't save that KPI", values: submittedValues(formData) };
     refresh(id);
     return { savedAt: Date.now() };
   }
-  const newId = await kpis.createKpi(user.id, parsed.data);
+  const newId = await kpis.createKpi(user, parsed.data);
   if (!newId) return { error: "Pick a strategy element from the list", values: submittedValues(formData) };
   refresh(newId);
   redirect(`/kpis/${newId}`);
@@ -105,27 +105,27 @@ export async function addReadingAction(_prev: FormState, formData: FormData): Pr
     return { fieldErrors: z.flattenError(parsed.error).fieldErrors, values: submittedValues(formData) };
   }
   const { kpiId, ...data } = parsed.data;
-  if (!(await kpis.addReading(user.id, kpiId, data))) return { error: "Couldn't find that KPI" };
+  if (!(await kpis.addReading(user, kpiId, data))) return { error: "Couldn't find that KPI" };
   refresh(kpiId);
   return { savedAt: Date.now() };
 }
 
 export async function deleteReadingAction(formData: FormData) {
   const user = await signedInUser();
-  const kpiId = await kpis.deleteReading(user.id, String(formData.get("readingId") ?? ""));
+  const kpiId = await kpis.deleteReading(user, String(formData.get("readingId") ?? ""));
   if (kpiId) refresh(kpiId);
 }
 
 export async function archiveKpiAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("kpiId") ?? "");
-  await kpis.setArchived(user.id, id, formData.get("archive") === "1");
+  await kpis.setArchived(user, id, formData.get("archive") === "1");
   refresh(id);
 }
 
 export async function deleteKpiAction(formData: FormData) {
   const user = await signedInUser();
-  await kpis.deleteKpi(user.id, String(formData.get("kpiId") ?? ""));
+  await kpis.deleteKpi(user, String(formData.get("kpiId") ?? ""));
   refresh();
   revalidatePath("/objectives/[id]", "page");
   redirect("/kpis");
@@ -135,7 +135,7 @@ export async function setObjectiveKpiAction(formData: FormData) {
   const user = await signedInUser();
   const objectiveId = String(formData.get("objectiveId") ?? "");
   const kpiId = String(formData.get("kpiId") ?? "") || null;
-  await kpis.setObjectiveKpi(user.id, objectiveId, kpiId);
+  await kpis.setObjectiveKpi(user, objectiveId, kpiId);
   revalidatePath(`/objectives/${objectiveId}`);
   refresh();
 }

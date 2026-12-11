@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrent } from "@/lib/session";
 import { SignOutButton } from "./sign-out-button";
 
 export async function UserMenu() {
-  const user = await getCurrentUser();
+  const user = await getCurrent();
   if (!user) {
     return (
       <Link href="/sign-in" className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -36,8 +36,17 @@ export async function UserMenu() {
         <Link href="/not-doing" className="hover:underline">
           Not doing
         </Link>
+        <Link href="/workspace" className="hover:underline sm:hidden">
+          Workspace
+        </Link>
       </nav>
-      <span className="hidden text-sm text-muted-foreground sm:inline">{user.name}</span>
+      <Link
+        href="/workspace"
+        title={`${user.name} in ${user.workspaceName}`}
+        className="hidden max-w-40 truncate text-sm text-muted-foreground hover:underline sm:inline"
+      >
+        {user.workspaceName}
+      </Link>
       <SignOutButton />
     </div>
   );

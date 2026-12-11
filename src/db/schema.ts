@@ -80,12 +80,77 @@ export const verification = sqliteTable("verification", {
   ...timestamps,
 });
 
+/* ---------- Workspaces ---------- */
+
+/**
+ * A shared space for one organisation or team: its strategy, goals and KPIs.
+ * Everyone signs up with a personal workspace and can be invited to others.
+ */
+export const workspace = sqliteTable("workspace", {
+  id: id(),
+  name: text("name").notNull(),
+  ...timestamps,
+});
+
+export const memberRoles = ["owner", "admin", "member"] as const;
+
+export const member = sqliteTable(
+  "member",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Owners and admins manage members and settings; everyone can work on goals and KPIs. */
+    role: text("role", { enum: memberRoles }).notNull().default("member"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("member_workspace_user_idx").on(t.workspaceId, t.userId),
+    index("member_user_id_idx").on(t.userId),
+  ],
+);
+
+/** A single-use invitation link to join a workspace. */
+export const invite = sqliteTable(
+  "invite",
+  {
+    id: id(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    /** Random secret in the link. */
+    token: text("token").notNull().unique(),
+    role: text("role", { enum: ["admin", "member"] }).notNull().default("member"),
+    /** Who the link is for, as a reminder; anyone with the link can use it. */
+    note: text("note"),
+    createdById: text("created_by_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    acceptedById: text("accepted_by_id").references(() => user.id, { onDelete: "set null" }),
+    acceptedAt: integer("accepted_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [index("invite_workspace_id_idx").on(t.workspaceId)],
+);
+
+const workspaceId = () =>
+  text("workspace_id")
+    .notNull()
+    .references(() => workspace.id, { onDelete: "cascade" });
+
 /* ---------- OKRs ---------- */
 
 export const objective = sqliteTable(
   "objective",
   {
     id: id(),
+    workspaceId: workspaceId(),
+    /** The person accountable for it. */
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -148,21 +213,21 @@ export const objective = sqliteTable(
   },
   (t) => [
     index("objective_owner_id_idx").on(t.ownerId),
-    index("objective_owner_status_period_idx").on(t.ownerId, t.status, t.period),
+    index("objective_workspace_status_period_idx").on(t.workspaceId, t.status, t.period),
     uniqueIndex("objective_one_top_priority_idx")
-      .on(t.ownerId, t.period)
+      .on(t.workspaceId, t.period)
       .where(sql`${t.isTopPriority} = 1`),
   ],
 );
 
 /**
  * The top of the cascade: why the organisation exists and where it is going.
- * One per owner for now; it will move to a workspace when teams arrive.
+ * One per workspace.
  */
 export const identity = sqliteTable("identity", {
-  ownerId: text("owner_id")
+  workspaceId: text("workspace_id")
     .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
+    .references(() => workspace.id, { onDelete: "cascade" }),
   /** Why we exist, beyond making money. */
   purpose: text("purpose"),
   /** A bold goal 10 to 25 years out. */
@@ -178,6 +243,7 @@ export const coreValue = sqliteTable(
   "core_value",
   {
     id: id(),
+    workspaceId: workspaceId(),
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -186,7 +252,7 @@ export const coreValue = sqliteTable(
     position: integer("position").notNull().default(0),
     ...timestamps,
   },
-  (t) => [index("core_value_owner_id_idx").on(t.ownerId)],
+  (t) => [index("core_value_workspace_id_idx").on(t.workspaceId)],
 );
 
 /**
@@ -194,9 +260,9 @@ export const coreValue = sqliteTable(
  * policy, the winning aspiration, and the economic engine.
  */
 export const strategy = sqliteTable("strategy", {
-  ownerId: text("owner_id")
+  workspaceId: text("workspace_id")
     .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
+    .references(() => workspace.id, { onDelete: "cascade" }),
   /** What is going on: the challenge the strategy has to deal with. */
   diagnosis: text("diagnosis"),
   /** The single most important part of the challenge that can be tackled now. */
@@ -229,6 +295,7 @@ export const strategyElement = sqliteTable(
   "strategy_element",
   {
     id: id(),
+    workspaceId: workspaceId(),
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -237,7 +304,7 @@ export const strategyElement = sqliteTable(
     position: integer("position").notNull().default(0),
     ...timestamps,
   },
-  (t) => [index("strategy_element_owner_kind_idx").on(t.ownerId, t.kind)],
+  (t) => [index("strategy_element_workspace_kind_idx").on(t.workspaceId, t.kind)],
 );
 
 /**
@@ -248,6 +315,7 @@ export const action = sqliteTable(
   "action",
   {
     id: id(),
+    workspaceId: workspaceId(),
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -262,7 +330,7 @@ export const action = sqliteTable(
     position: integer("position").notNull().default(0),
     ...timestamps,
   },
-  (t) => [index("action_owner_week_idx").on(t.ownerId, t.week)],
+  (t) => [index("action_workspace_owner_week_idx").on(t.workspaceId, t.ownerId, t.week)],
 );
 
 /**
@@ -274,6 +342,7 @@ export const kpi = sqliteTable(
   "kpi",
   {
     id: id(),
+    workspaceId: workspaceId(),
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -302,7 +371,7 @@ export const kpi = sqliteTable(
     position: integer("position").notNull().default(0),
     ...timestamps,
   },
-  (t) => [index("kpi_owner_id_idx").on(t.ownerId)],
+  (t) => [index("kpi_workspace_id_idx").on(t.workspaceId)],
 );
 
 export const kpiReading = sqliteTable(
@@ -329,6 +398,7 @@ export const weekReview = sqliteTable(
   "week_review",
   {
     id: id(),
+    workspaceId: workspaceId(),
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -339,7 +409,7 @@ export const weekReview = sqliteTable(
     learned: text("learned"),
     ...timestamps,
   },
-  (t) => [uniqueIndex("week_review_owner_week_idx").on(t.ownerId, t.week)],
+  (t) => [uniqueIndex("week_review_workspace_owner_week_idx").on(t.workspaceId, t.ownerId, t.week)],
 );
 
 /**
@@ -350,6 +420,7 @@ export const focusOverride = sqliteTable(
   "focus_override",
   {
     id: id(),
+    workspaceId: workspaceId(),
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -363,7 +434,7 @@ export const focusOverride = sqliteTable(
     reason: text("reason").notNull(),
     ...timestamps,
   },
-  (t) => [index("focus_override_owner_id_idx").on(t.ownerId)],
+  (t) => [index("focus_override_workspace_id_idx").on(t.workspaceId)],
 );
 
 export const keyResult = sqliteTable(
@@ -452,4 +523,18 @@ export const actionRelations = relations(action, ({ one }) => ({
 export const checkInRelations = relations(checkIn, ({ one }) => ({
   keyResult: one(keyResult, { fields: [checkIn.keyResultId], references: [keyResult.id] }),
   author: one(user, { fields: [checkIn.authorId], references: [user.id] }),
+}));
+
+export const workspaceRelations = relations(workspace, ({ many }) => ({
+  members: many(member),
+  invites: many(invite),
+}));
+
+export const memberRelations = relations(member, ({ one }) => ({
+  workspace: one(workspace, { fields: [member.workspaceId], references: [workspace.id] }),
+  user: one(user, { fields: [member.userId], references: [user.id] }),
+}));
+
+export const inviteRelations = relations(invite, ({ one }) => ({
+  workspace: one(workspace, { fields: [invite.workspaceId], references: [workspace.id] }),
 }));

@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
+import type { Scope } from "@/lib/scope";
 import {
   checkIn,
   coreValue,
@@ -16,18 +17,18 @@ import { type Level, periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT, activationCheck, candidateScore } from "@/lib/focus";
 
 /**
- * Data access for OKRs. Every function takes the signed-in user's id and
- * only ever returns or changes that user's own records.
+ * Data access for OKRs. Every function takes a Scope (who is acting, in which workspace) and
+ * only ever returns or changes records in that workspace.
  */
 
 type Status = (typeof objective.$inferSelect)["status"];
 
-const owned = (userId: string, objectiveId: string) =>
-  and(eq(objective.id, objectiveId), eq(objective.ownerId, userId));
+const owned = (s: Scope, objectiveId: string) =>
+  and(eq(objective.id, objectiveId), eq(objective.workspaceId, s.workspaceId));
 
-export async function listObjectives(userId: string, status: Status = "active") {
+export async function listObjectives(s: Scope, status: Status = "active") {
   return db.query.objective.findMany({
-    where: and(eq(objective.ownerId, userId), eq(objective.status, status)),
+    where: and(eq(objective.workspaceId, s.workspaceId), eq(objective.status, status)),
     orderBy: [desc(objective.period), desc(objective.isTopPriority), desc(objective.createdAt)],
     with: {
       keyResults: {
@@ -40,20 +41,20 @@ export async function listObjectives(userId: string, status: Status = "active") 
 }
 
 /** How many goals sit in each part of the lifecycle. */
-export async function countByStatus(userId: string) {
+export async function countByStatus(s: Scope) {
   const rows = await db
     .select({ status: objective.status, n: count() })
     .from(objective)
-    .where(eq(objective.ownerId, userId))
+    .where(eq(objective.workspaceId, s.workspaceId))
     .groupBy(objective.status);
   const counts: Record<Status, number> = { candidate: 0, active: 0, parked: 0, closed: 0 };
   for (const row of rows) counts[row.status] = row.n;
   return counts;
 }
 
-export async function getObjective(userId: string, objectiveId: string) {
+export async function getObjective(s: Scope, objectiveId: string) {
   return db.query.objective.findFirst({
-    where: owned(userId, objectiveId),
+    where: owned(s, objectiveId),
     with: {
       keyResults: {
         orderBy: [keyResult.createdAt],
@@ -76,11 +77,11 @@ export async function getObjective(userId: string, objectiveId: string) {
 
 /* ---------- Cascade ---------- */
 
-export async function getIdentity(userId: string) {
+export async function getIdentity(s: Scope) {
   const [row, values] = await Promise.all([
-    db.query.identity.findFirst({ where: eq(identity.ownerId, userId) }),
+    db.query.identity.findFirst({ where: eq(identity.workspaceId, s.workspaceId) }),
     db.query.coreValue.findMany({
-      where: eq(coreValue.ownerId, userId),
+      where: eq(coreValue.workspaceId, s.workspaceId),
       orderBy: [asc(coreValue.position)],
     }),
   ]);
@@ -96,31 +97,31 @@ export type IdentityInput = {
 
 /** Saves purpose, long-term goal and values. Values are replaced as a set, in the order given. */
 export async function saveIdentity(
-  userId: string,
+  s: Scope,
   data: IdentityInput,
   values: { name: string; behaviours: string | null }[],
 ) {
   await db.transaction(async (tx) => {
     await tx
       .insert(identity)
-      .values({ ownerId: userId, ...data })
-      .onConflictDoUpdate({ target: identity.ownerId, set: { ...data, updatedAt: new Date() } });
-    await tx.delete(coreValue).where(eq(coreValue.ownerId, userId));
+      .values({ workspaceId: s.workspaceId, ...data })
+      .onConflictDoUpdate({ target: identity.workspaceId, set: { ...data, updatedAt: new Date() } });
+    await tx.delete(coreValue).where(eq(coreValue.workspaceId, s.workspaceId));
     if (values.length > 0) {
       await tx
         .insert(coreValue)
-        .values(values.map((v, position) => ({ ownerId: userId, ...v, position })));
+        .values(values.map((v, position) => ({ ownerId: s.userId, workspaceId: s.workspaceId, ...v, position })));
     }
   });
 }
 
 /* ---------- Strategy core ---------- */
 
-export async function getStrategy(userId: string) {
+export async function getStrategy(s: Scope) {
   const [row, elements] = await Promise.all([
-    db.query.strategy.findFirst({ where: eq(strategy.ownerId, userId) }),
+    db.query.strategy.findFirst({ where: eq(strategy.workspaceId, s.workspaceId) }),
     db.query.strategyElement.findMany({
-      where: eq(strategyElement.ownerId, userId),
+      where: eq(strategyElement.workspaceId, s.workspaceId),
       orderBy: [asc(strategyElement.position)],
     }),
   ]);
@@ -141,21 +142,21 @@ export type StrategyInput = {
  * reordered, so annual goals stay linked; removed ones unlink their goals.
  */
 export async function saveStrategy(
-  userId: string,
+  s: Scope,
   data: StrategyInput,
   lists: Partial<Record<ElementKind, ElementRow[]>>,
 ) {
   await db.transaction(async (tx) => {
     await tx
       .insert(strategy)
-      .values({ ownerId: userId, ...data })
-      .onConflictDoUpdate({ target: strategy.ownerId, set: { ...data, updatedAt: new Date() } });
+      .values({ workspaceId: s.workspaceId, ...data })
+      .onConflictDoUpdate({ target: strategy.workspaceId, set: { ...data, updatedAt: new Date() } });
 
     for (const [kind, rows] of Object.entries(lists) as [ElementKind, ElementRow[]][]) {
       const existing = await tx
         .select({ id: strategyElement.id })
         .from(strategyElement)
-        .where(and(eq(strategyElement.ownerId, userId), eq(strategyElement.kind, kind)));
+        .where(and(eq(strategyElement.workspaceId, s.workspaceId), eq(strategyElement.kind, kind)));
       const plan = planElementChanges(
         existing.map((e) => e.id),
         rows,
@@ -163,27 +164,27 @@ export async function saveStrategy(
       if (plan.remove.length > 0) {
         await tx
           .delete(strategyElement)
-          .where(and(eq(strategyElement.ownerId, userId), inArray(strategyElement.id, plan.remove)));
+          .where(and(eq(strategyElement.workspaceId, s.workspaceId), inArray(strategyElement.id, plan.remove)));
       }
       for (const u of plan.update) {
         await tx
           .update(strategyElement)
           .set({ text: u.text, position: u.position })
-          .where(and(eq(strategyElement.ownerId, userId), eq(strategyElement.id, u.id)));
+          .where(and(eq(strategyElement.workspaceId, s.workspaceId), eq(strategyElement.id, u.id)));
       }
       if (plan.insert.length > 0) {
         await tx
           .insert(strategyElement)
-          .values(plan.insert.map((i) => ({ ownerId: userId, kind, ...i })));
+          .values(plan.insert.map((i) => ({ ownerId: s.userId, workspaceId: s.workspaceId, kind, ...i })));
       }
     }
   });
 }
 
 /** Strategic choices and coherent actions an annual goal can serve. */
-export async function strategyChoiceOptions(userId: string) {
+export async function strategyChoiceOptions(s: Scope) {
   const rows = await db.query.strategyElement.findMany({
-    where: and(eq(strategyElement.ownerId, userId), inArray(strategyElement.kind, linkableKinds)),
+    where: and(eq(strategyElement.workspaceId, s.workspaceId), inArray(strategyElement.kind, linkableKinds)),
     columns: { id: true, kind: true, text: true, position: true },
   });
   // In the order the strategy reads: where to play, how to win, capabilities, systems, actions.
@@ -193,39 +194,39 @@ export async function strategyChoiceOptions(userId: string) {
   );
 }
 
-async function validChoice(userId: string, choiceId: string | null) {
+async function validChoice(s: Scope, choiceId: string | null) {
   if (!choiceId) return true;
   const choice = await db.query.strategyElement.findFirst({
-    where: and(eq(strategyElement.id, choiceId), eq(strategyElement.ownerId, userId)),
+    where: and(eq(strategyElement.id, choiceId), eq(strategyElement.workspaceId, s.workspaceId)),
     columns: { kind: true },
   });
   return choice ? linkableKinds.includes(choice.kind) : false;
 }
 
 /** Links an annual goal to the strategic choice it serves, or unlinks it. */
-export async function setChoice(userId: string, objectiveId: string, choiceId: string | null) {
-  if (!(await validChoice(userId, choiceId))) return false;
+export async function setChoice(s: Scope, objectiveId: string, choiceId: string | null) {
+  if (!(await validChoice(s, choiceId))) return false;
   await db
     .update(objective)
     .set({ choiceId })
-    .where(and(owned(userId, objectiveId), eq(objective.level, "annual")));
+    .where(and(owned(s, objectiveId), eq(objective.level, "annual")));
   return true;
 }
 
 /** Active annual goals and quarterly objectives, for drawing the cascade. */
-export async function listCascadeGoals(userId: string) {
+export async function listCascadeGoals(s: Scope) {
   return db.query.objective.findMany({
-    where: and(eq(objective.ownerId, userId), eq(objective.status, "active")),
+    where: and(eq(objective.workspaceId, s.workspaceId), eq(objective.status, "active")),
     orderBy: [desc(objective.isTopPriority), objective.createdAt],
     with: { keyResults: true },
   });
 }
 
 /** Annual goals an objective can link up to: active ones, and candidates still being weighed. */
-export async function annualGoalOptions(userId: string) {
+export async function annualGoalOptions(s: Scope) {
   return db.query.objective.findMany({
     where: and(
-      eq(objective.ownerId, userId),
+      eq(objective.workspaceId, s.workspaceId),
       eq(objective.level, "annual"),
       inArray(objective.status, ["active", "candidate"]),
     ),
@@ -235,30 +236,30 @@ export async function annualGoalOptions(userId: string) {
 }
 
 /** Checks that a parent is one of the owner's annual goals. */
-async function validParent(userId: string, parentId: string | null) {
+async function validParent(s: Scope, parentId: string | null) {
   if (!parentId) return true;
   const parent = await db.query.objective.findFirst({
-    where: owned(userId, parentId),
+    where: owned(s, parentId),
     columns: { level: true },
   });
   return parent?.level === "annual";
 }
 
 /** Links a quarterly objective to the annual goal it supports, or unlinks it. */
-export async function setParent(userId: string, objectiveId: string, parentId: string | null) {
-  if (parentId === objectiveId || !(await validParent(userId, parentId))) return false;
+export async function setParent(s: Scope, objectiveId: string, parentId: string | null) {
+  if (parentId === objectiveId || !(await validParent(s, parentId))) return false;
   await db
     .update(objective)
     .set({ parentId })
-    .where(and(owned(userId, objectiveId), eq(objective.level, "quarterly")));
+    .where(and(owned(s, objectiveId), eq(objective.level, "quarterly")));
   return true;
 }
 
 /** Active objectives in one quarter, for the limit and the "What does this replace?" question. */
-export async function activeInPeriod(userId: string, period: string, exceptId?: string) {
+export async function activeInPeriod(s: Scope, period: string, exceptId?: string) {
   return db.query.objective.findMany({
     where: and(
-      eq(objective.ownerId, userId),
+      eq(objective.workspaceId, s.workspaceId),
       eq(objective.status, "active"),
       eq(objective.period, period),
       exceptId ? ne(objective.id, exceptId) : undefined,
@@ -280,7 +281,7 @@ export type NewKeyResult = {
  * Nothing becomes an active objective without first being a candidate.
  */
 export async function createCandidate(
-  userId: string,
+  s: Scope,
   data: {
     title: string;
     description: string | null;
@@ -297,12 +298,12 @@ export async function createCandidate(
 ) {
   data =
     data.level === "annual" ? { ...data, parentId: null } : { ...data, choiceId: null };
-  if (!(await validParent(userId, data.parentId))) return null;
-  if (!(await validChoice(userId, data.choiceId))) return null;
+  if (!(await validParent(s, data.parentId))) return null;
+  if (!(await validChoice(s, data.choiceId))) return null;
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(objective)
-      .values({ ownerId: userId, status: "candidate", ...data })
+      .values({ ownerId: s.userId, workspaceId: s.workspaceId, status: "candidate", ...data })
       .returning({ id: objective.id });
     if (keyResults.length > 0) {
       await tx.insert(keyResult).values(
@@ -315,11 +316,12 @@ export async function createCandidate(
 
 /** Puts something straight on the "Not doing" list. */
 export async function createNotDoing(
-  userId: string,
+  s: Scope,
   data: { title: string; reason: string; period: string },
 ) {
   await db.insert(objective).values({
-    ownerId: userId,
+    ownerId: s.userId,
+    workspaceId: s.workspaceId,
     title: data.title,
     period: data.period,
     status: "parked",
@@ -329,11 +331,11 @@ export async function createNotDoing(
 }
 
 export async function updateScores(
-  userId: string,
+  s: Scope,
   objectiveId: string,
   scores: { impact: number; confidence: number; effort: number },
 ) {
-  await db.update(objective).set(scores).where(owned(userId, objectiveId));
+  await db.update(objective).set(scores).where(owned(s, objectiveId));
 }
 
 export type ActivationInput = {
@@ -360,12 +362,12 @@ export type ActivationResult =
  * going over the objective limit needs a recorded reason.
  */
 export async function activateCandidate(
-  userId: string,
+  s: Scope,
   objectiveId: string,
   input: ActivationInput,
 ): Promise<ActivationResult> {
   const candidate = await db.query.objective.findFirst({
-    where: owned(userId, objectiveId),
+    where: owned(s, objectiveId),
     columns: {
       id: true,
       status: true,
@@ -392,7 +394,7 @@ export async function activateCandidate(
     };
   }
 
-  const running = await activeInPeriod(userId, input.period);
+  const running = await activeInPeriod(s, input.period);
   const replaced = running.find((o) => o.id === input.replaces) ?? null;
   if (input.replaces && input.replaces !== "none" && !replaced) {
     return { ok: false, error: "The objective you picked to replace isn't active in that quarter" };
@@ -432,7 +434,7 @@ export async function activateCandidate(
           parkedAt: now,
           parkedReason: `Replaced by "${candidate.title}"`,
         })
-        .where(owned(userId, replaced.id));
+        .where(owned(s, replaced.id));
     }
     await tx
       .update(objective)
@@ -443,10 +445,11 @@ export async function activateCandidate(
         replacesObjectiveId: replaced?.id ?? null,
         addedReason: input.replaces === "none" ? input.addedReason : null,
       })
-      .where(owned(userId, objectiveId));
+      .where(owned(s, objectiveId));
     if (check.overLimit && !replaced && input.overrideReason) {
       await tx.insert(focusOverride).values({
-        ownerId: userId,
+        ownerId: s.userId,
+        workspaceId: s.workspaceId,
         objectiveId,
         kind: "objectives",
         limit: OBJECTIVE_LIMIT,
@@ -458,8 +461,8 @@ export async function activateCandidate(
   return { ok: true };
 }
 
-export async function setKind(userId: string, objectiveId: string, kind: "committed" | "stretch") {
-  await db.update(objective).set({ kind }).where(owned(userId, objectiveId));
+export async function setKind(s: Scope, objectiveId: string, kind: "committed" | "stretch") {
+  await db.update(objective).set({ kind }).where(owned(s, objectiveId));
 }
 
 /* ---------- Close and review ---------- */
@@ -472,28 +475,28 @@ export type CloseInput = {
 };
 
 /** Grades and closes an active objective. */
-export async function closeObjective(userId: string, objectiveId: string, data: CloseInput) {
+export async function closeObjective(s: Scope, objectiveId: string, data: CloseInput) {
   const rows = await db
     .update(objective)
     .set({ ...data, status: "closed", closedAt: new Date() })
-    .where(and(owned(userId, objectiveId), eq(objective.status, "active")))
+    .where(and(owned(s, objectiveId), eq(objective.status, "active")))
     .returning({ id: objective.id });
   return rows.length > 0;
 }
 
 /** Undoes a close, for when it was closed by mistake. The grade and review are kept. */
-export async function reopenObjective(userId: string, objectiveId: string) {
+export async function reopenObjective(s: Scope, objectiveId: string) {
   await db
     .update(objective)
     .set({ status: "active", closedAt: null })
-    .where(and(owned(userId, objectiveId), eq(objective.status, "closed")));
+    .where(and(owned(s, objectiveId), eq(objective.status, "closed")));
 }
 
 /** Everything needed to review one period. */
-export async function periodReview(userId: string, period: string) {
+export async function periodReview(s: Scope, period: string) {
   const goals = await db.query.objective.findMany({
     where: and(
-      eq(objective.ownerId, userId),
+      eq(objective.workspaceId, s.workspaceId),
       eq(objective.period, period),
       inArray(objective.status, ["active", "closed", "parked"]),
     ),
@@ -508,19 +511,19 @@ export async function periodReview(userId: string, period: string) {
 }
 
 /** Periods that have active or closed goals, newest first, for picking a review. */
-export async function reviewPeriods(userId: string) {
+export async function reviewPeriods(s: Scope) {
   const rows = await db
     .selectDistinct({ period: objective.period })
     .from(objective)
-    .where(and(eq(objective.ownerId, userId), inArray(objective.status, ["active", "closed"])))
+    .where(and(eq(objective.workspaceId, s.workspaceId), inArray(objective.status, ["active", "closed"])))
     .orderBy(desc(objective.period));
   return rows.map((r) => r.period);
 }
 
 /** Makes an active objective the one top priority of its quarter. */
-export async function setTopPriority(userId: string, objectiveId: string) {
+export async function setTopPriority(s: Scope, objectiveId: string) {
   const target = await db.query.objective.findFirst({
-    where: owned(userId, objectiveId),
+    where: owned(s, objectiveId),
     columns: { status: true, period: true },
   });
   if (!target || target.status !== "active") return false;
@@ -528,43 +531,43 @@ export async function setTopPriority(userId: string, objectiveId: string) {
     await tx
       .update(objective)
       .set({ isTopPriority: false })
-      .where(and(eq(objective.ownerId, userId), eq(objective.period, target.period)));
-    await tx.update(objective).set({ isTopPriority: true }).where(owned(userId, objectiveId));
+      .where(and(eq(objective.workspaceId, s.workspaceId), eq(objective.period, target.period)));
+    await tx.update(objective).set({ isTopPriority: true }).where(owned(s, objectiveId));
   });
   return true;
 }
 
 /** Moves a candidate or active objective to the "Not doing" list. */
-export async function park(userId: string, objectiveId: string, reason: string) {
+export async function park(s: Scope, objectiveId: string, reason: string) {
   await db
     .update(objective)
     .set({ status: "parked", isTopPriority: false, parkedReason: reason, parkedAt: new Date() })
-    .where(and(owned(userId, objectiveId), ne(objective.status, "closed")));
+    .where(and(owned(s, objectiveId), ne(objective.status, "closed")));
 }
 
 /** Brings something back from "Not doing" as a candidate, to be scored and weighed again. */
-export async function reconsider(userId: string, objectiveId: string) {
+export async function reconsider(s: Scope, objectiveId: string) {
   await db
     .update(objective)
     .set({ status: "candidate", parkedReason: null, parkedAt: null })
-    .where(and(owned(userId, objectiveId), eq(objective.status, "parked")));
+    .where(and(owned(s, objectiveId), eq(objective.status, "parked")));
 }
 
-export async function deleteObjective(userId: string, objectiveId: string) {
-  await db.delete(objective).where(owned(userId, objectiveId));
+export async function deleteObjective(s: Scope, objectiveId: string) {
+  await db.delete(objective).where(owned(s, objectiveId));
 }
 
 export type AddKeyResultResult = "added" | "not-found" | "needs-override";
 
 /** Adds a key result; going over the key result limit needs a recorded reason. */
 export async function addKeyResult(
-  userId: string,
+  s: Scope,
   objectiveId: string,
   data: NewKeyResult,
   overrideReason: string | null,
 ): Promise<AddKeyResultResult> {
   const target = await db.query.objective.findFirst({
-    where: owned(userId, objectiveId),
+    where: owned(s, objectiveId),
     columns: { id: true },
     with: { keyResults: { columns: { id: true } } },
   });
@@ -578,7 +581,8 @@ export async function addKeyResult(
     await tx.insert(keyResult).values({ objectiveId, ...data, currentValue: data.startValue });
     if (overLimit && overrideReason) {
       await tx.insert(focusOverride).values({
-        ownerId: userId,
+        ownerId: s.userId,
+        workspaceId: s.workspaceId,
         objectiveId,
         kind: "key_results",
         limit: KEY_RESULT_LIMIT,
@@ -592,7 +596,7 @@ export async function addKeyResult(
 
 /** Records a check-in and moves the key result's current value. Returns the objective id. */
 export async function addCheckIn(
-  userId: string,
+  s: Scope,
   keyResultId: string,
   data: { value: number; confidence: number; note: string | null },
 ) {
@@ -600,11 +604,11 @@ export async function addCheckIn(
     .select({ objectiveId: keyResult.objectiveId })
     .from(keyResult)
     .innerJoin(objective, eq(keyResult.objectiveId, objective.id))
-    .where(and(eq(keyResult.id, keyResultId), eq(objective.ownerId, userId)));
+    .where(and(eq(keyResult.id, keyResultId), eq(objective.workspaceId, s.workspaceId)));
   if (!row) return null;
 
   await db.transaction(async (tx) => {
-    await tx.insert(checkIn).values({ keyResultId, authorId: userId, ...data });
+    await tx.insert(checkIn).values({ keyResultId, authorId: s.userId, ...data });
     await tx
       .update(keyResult)
       .set({ currentValue: data.value })

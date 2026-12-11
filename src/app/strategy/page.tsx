@@ -9,7 +9,7 @@ import { buildCascade } from "@/lib/cascade";
 import { getIdentity, getStrategy, listCascadeGoals } from "@/lib/okr";
 import { type ElementKind, elementKinds, strategyGaps } from "@/lib/strategy";
 import { objectiveProgress } from "@/lib/progress";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Strategy" };
 
@@ -100,11 +100,11 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 async function Cascade() {
-  const user = await requireUser();
+  const user = await requireCurrent();
   const [{ identity, values }, goals, { strategy, elements }] = await Promise.all([
-    getIdentity(user.id),
-    listCascadeGoals(user.id),
-    getStrategy(user.id),
+    getIdentity(user),
+    listCascadeGoals(user),
+    getStrategy(user),
   ]);
   const { cascade, unlinked } = buildCascade(goals);
   const { unservedChoices, goalsWithoutChoice } = strategyGaps(elements, goals);

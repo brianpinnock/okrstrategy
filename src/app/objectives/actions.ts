@@ -10,7 +10,7 @@ import { draftOkr, grokEnabled, reviewOkr, type OkrDraft, type OkrReview } from 
 import * as okr from "@/lib/okr";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { currentPeriod } from "@/lib/progress";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrent } from "@/lib/session";
 
 export type FormState = {
   error?: string;
@@ -39,7 +39,7 @@ const number = (label: string) =>
   z.coerce.number({ error: `${label} must be a number` }).finite();
 
 async function signedInUser() {
-  const user = await getCurrentUser();
+  const user = await getCurrent();
   if (!user) redirect("/sign-in");
   return user;
 }
@@ -136,7 +136,7 @@ export async function createCandidateAction(
     return { error: message, values: submittedValues(formData) };
   }
 
-  const id = await okr.createCandidate(user.id, parsed.data, keyResults.data);
+  const id = await okr.createCandidate(user, parsed.data, keyResults.data);
   if (!id) return { error: "Pick a goal or choice from the list", values: submittedValues(formData) };
   refresh();
   redirect(`/objectives/${id}`);
@@ -157,7 +157,7 @@ export async function updateScoresAction(
   const parsed = scoresSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
   const { objectiveId, ...scores } = parsed.data;
-  await okr.updateScores(user.id, objectiveId, scores);
+  await okr.updateScores(user, objectiveId, scores);
   refresh(objectiveId);
   return { savedAt: Date.now() };
 }
@@ -186,7 +186,7 @@ export async function activateAction(
   }
 
   const { objectiveId, ...input } = parsed.data;
-  const result = await okr.activateCandidate(user.id, objectiveId, input);
+  const result = await okr.activateCandidate(user, objectiveId, input);
   if (!result.ok) {
     return {
       error: result.error,
@@ -202,7 +202,7 @@ export async function activateAction(
 export async function setTopPriorityAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("objectiveId") ?? "");
-  await okr.setTopPriority(user.id, id);
+  await okr.setTopPriority(user, id);
   refresh(id);
 }
 
@@ -215,7 +215,7 @@ export async function parkAction(_prev: FormState, formData: FormData): Promise<
   const user = await signedInUser();
   const parsed = parkSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
-  await okr.park(user.id, parsed.data.objectiveId, parsed.data.reason);
+  await okr.park(user, parsed.data.objectiveId, parsed.data.reason);
   refresh(parsed.data.objectiveId);
   return { savedAt: Date.now() };
 }
@@ -223,7 +223,7 @@ export async function parkAction(_prev: FormState, formData: FormData): Promise<
 export async function reconsiderAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("objectiveId") ?? "");
-  await okr.reconsider(user.id, id);
+  await okr.reconsider(user, id);
   refresh(id);
 }
 
@@ -239,7 +239,7 @@ export async function createNotDoingAction(
   const user = await signedInUser();
   const parsed = notDoingSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
-  await okr.createNotDoing(user.id, { ...parsed.data, period: currentPeriod() });
+  await okr.createNotDoing(user, { ...parsed.data, period: currentPeriod() });
   refresh();
   return { savedAt: Date.now() };
 }
@@ -248,7 +248,7 @@ export async function setParentAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("objectiveId") ?? "");
   const parentId = String(formData.get("parentId") ?? "") || null;
-  await okr.setParent(user.id, id, parentId);
+  await okr.setParent(user, id, parentId);
   refresh(id);
   if (parentId) revalidatePath(`/objectives/${parentId}`);
   revalidatePath("/strategy");
@@ -270,7 +270,7 @@ export async function closeObjectiveAction(_prev: FormState, formData: FormData)
   const parsed = closeSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
   const { objectiveId, ...data } = parsed.data;
-  const ok = await okr.closeObjective(user.id, objectiveId, {
+  const ok = await okr.closeObjective(user, objectiveId, {
     ...data,
     finalScore: Math.round(data.finalScore * 10) / 10,
   });
@@ -283,7 +283,7 @@ export async function closeObjectiveAction(_prev: FormState, formData: FormData)
 export async function reopenObjectiveAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("objectiveId") ?? "");
-  await okr.reopenObjective(user.id, id);
+  await okr.reopenObjective(user, id);
   refresh(id);
   revalidatePath("/review");
 }
@@ -292,7 +292,7 @@ export async function setKindAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("objectiveId") ?? "");
   const kind = formData.get("kind") === "stretch" ? "stretch" : "committed";
-  await okr.setKind(user.id, id, kind);
+  await okr.setKind(user, id, kind);
   refresh(id);
 }
 
@@ -300,7 +300,7 @@ export async function setChoiceAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("objectiveId") ?? "");
   const choiceId = String(formData.get("choiceId") ?? "") || null;
-  await okr.setChoice(user.id, id, choiceId);
+  await okr.setChoice(user, id, choiceId);
   refresh(id);
 }
 
@@ -352,7 +352,7 @@ export async function saveStrategyAction(
     return { error: lists.error.issues[0]?.message ?? "Check the lists", values: submittedValues(formData) };
   }
 
-  await okr.saveStrategy(user.id, parsed.data, lists.data);
+  await okr.saveStrategy(user, parsed.data, lists.data);
   refresh();
   redirect("/strategy");
 }
@@ -404,7 +404,7 @@ export async function saveIdentityAction(
     return { error: values.error.issues[0]?.message ?? "Check the values", values: submittedValues(formData) };
   }
 
-  await okr.saveIdentity(user.id, parsed.data, values.data);
+  await okr.saveIdentity(user, parsed.data, values.data);
   revalidatePath("/strategy");
   redirect("/strategy");
 }
@@ -412,7 +412,7 @@ export async function saveIdentityAction(
 export async function deleteObjectiveAction(formData: FormData) {
   const user = await signedInUser();
   const id = String(formData.get("objectiveId") ?? "");
-  await okr.deleteObjective(user.id, id);
+  await okr.deleteObjective(user, id);
   refresh();
   redirect("/dashboard");
 }
@@ -442,7 +442,7 @@ export async function addKeyResultAction(
   if (!parsed.success) return invalid(parsed.error, formData);
 
   const { objectiveId, overrideReason, ...data } = parsed.data;
-  const result = await okr.addKeyResult(user.id, objectiveId, data, overrideReason);
+  const result = await okr.addKeyResult(user, objectiveId, data, overrideReason);
   if (result === "not-found") return { error: "Objective not found" };
   if (result === "needs-override") {
     return {
@@ -479,7 +479,7 @@ export async function addCheckInAction(
   if (!parsed.success) return invalid(parsed.error, formData);
 
   const { keyResultId, ...data } = parsed.data;
-  const objectiveId = await okr.addCheckIn(user.id, keyResultId, data);
+  const objectiveId = await okr.addCheckIn(user, keyResultId, data);
   if (!objectiveId) return { error: "Key result not found" };
 
   refresh(objectiveId);
@@ -505,7 +505,7 @@ export async function draftObjectiveAction(goal: string, period: string): Promis
   const parsed = draftRequestSchema.safeParse({ goal, period });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
-  if (!allowDraft(user.id)) {
+  if (!allowDraft(user.userId)) {
     return { error: "You've used your 10 Grok drafts for this hour. Try again later." };
   }
 
@@ -546,7 +546,7 @@ export async function reviewDraftAction(input: unknown): Promise<ReviewResult> {
   const parsed = reviewRequestSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the draft" };
 
-  if (!allowReview(user.id)) {
+  if (!allowReview(user.userId)) {
     return { error: "You've used your 10 Grok checks for this hour. Try again later." };
   }
   try {

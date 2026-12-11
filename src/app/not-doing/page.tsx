@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NotDoingForm } from "@/components/focus-forms";
 import { listObjectives } from "@/lib/okr";
-import { requireUser } from "@/lib/session";
+import { requireCurrent } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Not doing" };
 
@@ -36,8 +36,8 @@ export default function NotDoingPage() {
 }
 
 async function NotDoingList() {
-  const user = await requireUser();
-  const items = await listObjectives(user.id, "parked");
+  const user = await requireCurrent();
+  const items = await listObjectives(user, "parked");
 
   if (items.length === 0) {
     return <p className="text-sm text-muted-foreground">Nothing on the list yet.</p>;

@@ -19,6 +19,7 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 ## What works today
 
 - Create an account and sign in (email and password).
+- **Workspaces:** everyone starts with a personal workspace and can create more. Invite people with a single-use link (valid 7 days, nothing is emailed: you send it). Members share the strategy, goals and KPIs; weekly plans stay personal. Owners and admins manage people and settings; a workspace always keeps at least one owner. Switch workspaces from the Workspace page.
 - Every objective starts as a **candidate**, scored 1–10 for impact, confidence and effort and ranked by impact × confidence ÷ effort. Only scored candidates can be activated.
 - **Focus limits:** five active objectives per quarter and five key results per objective. Going over asks for a reason, which is kept with the objective.
 - **Top priority:** pick one objective per quarter. It sits above everything else on the dashboard.

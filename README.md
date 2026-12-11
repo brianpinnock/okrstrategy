@@ -30,6 +30,7 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 - **Confidence trends:** each key result shows a sparkline of its recent confidence scores. A drop of two or more points, or a score of 4 or below, raises an alert on the key result, its objective and the dashboard.
 - **Close and review:** at the end of a quarter or year, grade each objective from 0 to 1 (suggested from measured progress), say what happened, why, and what to do differently, then close it. The review page sums up the period (average grade, must-hits fully met, stretch average) and plays back every over-limit reason, "added on top" reason and Not doing decision from the period.
 - **Draft checks:** while you write a candidate, quick rule checks flag key results that read like tasks, numbers in the objective, yes/no key results, repeats and too few key results. **Check with Grok** gives a deeper second opinion (business-as-usual goals, sandbagged targets, missing counter-measures).
+- **KPIs:** the few numbers that say whether the business is healthy, each with a unit, a target, an optional threshold, whether higher or lower is better, and a weekly, monthly or quarterly reading rhythm. Each shows On target, Watch or Off target (always with an icon and words), its trend, a chart of its readings with the target marked, and whether a reading is due. A KPI can track a part of the strategy or the economic engine, objectives can be linked to the KPI they move, and the dashboard lists any KPI off target, flagging the ones no objective is working on (after Kaplan and Norton's Balanced Scorecard).
 - **Not doing:** a list of what you have chosen not to do, each with its reason. Anything on it can be reconsidered as a candidate.
 - Add measurable key results with a start, target and unit. Targets can go up or down.
 - Check in on a key result with the new value, a confidence score from 1 to 10 and a note.
@@ -79,7 +80,7 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 - [x] Strategy core: diagnosis, guiding policy, strategic choices, economic engine and momentum loop
 - [x] Weekly actions: a Monday plan and Friday wins
 - [ ] Workload view across people (after teams)
-- [ ] KPIs with targets, owners and trend charts
+- [x] KPIs with targets, thresholds and trend charts (owners come with teams)
 - [ ] Teams, shared objectives and alignment
 - [x] Draft OKRs from a goal with Grok
 - [x] Check draft OKRs, with rules and with Grok

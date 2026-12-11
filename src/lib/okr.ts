@@ -64,6 +64,7 @@ export async function getObjective(userId: string, objectiveId: string) {
       overrides: { orderBy: [focusOverride.createdAt] },
       parent: { columns: { id: true, title: true, period: true, status: true } },
       choice: { columns: { id: true, kind: true, text: true } },
+      kpi: { columns: { id: true, name: true } },
       children: {
         where: ne(objective.status, "parked"),
         columns: { id: true, title: true, period: true, status: true },

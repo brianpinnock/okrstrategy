@@ -10,6 +10,10 @@ import { confidenceSignal, worstSignal } from "@/lib/confidence";
 import { ConfidenceAlert, KindBadge } from "@/components/confidence";
 import { OBJECTIVE_LIMIT } from "@/lib/focus";
 import { weekProgress } from "@/lib/actions-data";
+import { listKpis } from "@/lib/kpi-data";
+import { byStatus, summarise } from "@/lib/kpi-view";
+import { formatKpiValue } from "@/lib/kpi";
+import { KpiStatusBadge } from "@/components/kpi";
 import { countByStatus, listObjectives } from "@/lib/okr";
 import { isoWeek } from "@/lib/week";
 import { currentPeriod, objectiveProgress } from "@/lib/progress";
@@ -84,11 +88,17 @@ function Slots({ used, limit }: { used: number; limit: number }) {
 
 async function Focus() {
   const user = await requireUser();
-  const [active, counts, week] = await Promise.all([
+  const [active, counts, week, kpiRows] = await Promise.all([
     listObjectives(user.id, "active"),
     countByStatus(user.id),
     weekProgress(user.id, isoWeek()),
+    listKpis(user.id),
   ]);
+  const kpis = kpiRows.map((k) => ({ ...k, summary: summarise(k) })).sort(byStatus);
+  const kpisNeedingAttention = kpis.filter(
+    (k) => k.summary.status === "off_target" || k.summary.status === "watch",
+  );
+  const kpisDue = kpis.filter((k) => k.summary.due).length;
   const period = currentPeriod();
   const year = currentYear();
   const quarterly = active.filter((o) => o.level === "quarterly");
@@ -223,6 +233,8 @@ async function Focus() {
         </section>
       )}
 
+      <KpiPanel kpis={kpis} attention={kpisNeedingAttention} due={kpisDue} />
+
       <section className="grid gap-3 sm:grid-cols-3">
         <Link
           href="/week"
@@ -254,5 +266,64 @@ async function Focus() {
         </Link>
       </section>
     </>
+  );
+}
+
+type DashboardKpi = Awaited<ReturnType<typeof listKpis>>[number] & { summary: ReturnType<typeof summarise> };
+
+/** KPI health at a glance: how many are on target, and the ones that are not. */
+function KpiPanel({ kpis, attention, due }: { kpis: DashboardKpi[]; attention: DashboardKpi[]; due: number }) {
+  const onTarget = kpis.filter((k) => k.summary.status === "on_target").length;
+  return (
+    <section className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-medium">
+          KPIs{" "}
+          {kpis.length > 0 && (
+            <span className="text-muted-foreground">
+              {onTarget} of {kpis.length} on target
+            </span>
+          )}
+        </h2>
+        <Link href="/kpis" className="text-sm underline">
+          {kpis.length === 0 ? "Add your first KPI" : "All KPIs"}
+        </Link>
+      </div>
+      {kpis.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No KPIs yet. Track the few numbers that say whether the business is healthy.
+        </p>
+      ) : attention.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Nothing off target{due > 0 ? `; ${due === 1 ? "1 KPI is" : `${due} KPIs are`} due a reading.` : "."}
+        </p>
+      ) : (
+        <ul className="grid gap-2">
+          {attention.map((k) => (
+            <li key={k.id}>
+              <Link
+                href={`/kpis/${k.id}`}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-background px-4 py-3 text-sm transition-colors hover:border-foreground/30"
+              >
+                <span className="font-medium">{k.name}</span>
+                <KpiStatusBadge status={k.summary.status} />
+                <span className="tabular-nums text-muted-foreground">
+                  {k.summary.latest && formatKpiValue(k.summary.latest.value, k.unit)}
+                  {k.target !== null && ` · target ${formatKpiValue(k.target, k.unit)}`}
+                </span>
+                {k.objectives.length === 0 && (
+                  <span className="text-xs text-amber-700 dark:text-amber-400">No objective working on it</span>
+                )}
+              </Link>
+            </li>
+          ))}
+          {due > 0 && (
+            <li className="text-sm text-muted-foreground">
+              {due === 1 ? "1 KPI is" : `${due} KPIs are`} due a reading.
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
   );
 }

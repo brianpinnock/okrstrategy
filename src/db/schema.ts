@@ -97,6 +97,8 @@ export const objective = sqliteTable(
     choiceId: text("choice_id").references((): AnySQLiteColumn => strategyElement.id, {
       onDelete: "set null",
     }),
+    /** The KPI this goal is meant to move, if any. */
+    kpiId: text("kpi_id").references((): AnySQLiteColumn => kpi.id, { onDelete: "set null" }),
     /** The annual goal a quarterly objective supports. Empty means it links to nothing above it. */
     parentId: text("parent_id").references((): AnySQLiteColumn => objective.id, {
       onDelete: "set null",
@@ -263,6 +265,65 @@ export const action = sqliteTable(
   (t) => [index("action_owner_week_idx").on(t.ownerId, t.week)],
 );
 
+/**
+ * A key performance indicator: a measure of health tracked over time against a
+ * target, as in Kaplan and Norton's Balanced Scorecard. Objectives come and go;
+ * KPIs keep running, and an objective can be set to move one.
+ */
+export const kpi = sqliteTable(
+  "kpi",
+  {
+    id: id(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    /** Free-text unit, e.g. "%", "clients", "R". */
+    unit: text("unit"),
+    /** Whether a higher or a lower value is better. */
+    direction: text("direction", { enum: ["up", "down"] }).notNull().default("up"),
+    /** The value to reach or hold. */
+    target: real("target"),
+    /**
+     * The worst value that is still acceptable. Between this and the target the
+     * KPI is "watch"; past it, "off target".
+     */
+    threshold: real("threshold"),
+    /** How often a new reading is expected. */
+    frequency: text("frequency", { enum: ["weekly", "monthly", "quarterly"] })
+      .notNull()
+      .default("monthly"),
+    /** The strategy element this KPI tracks, such as a strategic choice or the economic engine. */
+    elementId: text("element_id").references(() => strategyElement.id, { onDelete: "set null" }),
+    /** Marks the KPI that measures the economic engine's denominator. */
+    isEngine: integer("is_engine", { mode: "boolean" }).notNull().default(false),
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    position: integer("position").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("kpi_owner_id_idx").on(t.ownerId)],
+);
+
+export const kpiReading = sqliteTable(
+  "kpi_reading",
+  {
+    id: id(),
+    kpiId: text("kpi_id")
+      .notNull()
+      .references(() => kpi.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** The date the value applies to, "YYYY-MM-DD". */
+    readOn: text("read_on").notNull(),
+    value: real("value").notNull(),
+    note: text("note"),
+    ...timestamps,
+  },
+  (t) => [index("kpi_reading_kpi_read_on_idx").on(t.kpiId, t.readOn)],
+);
+
 /** The Friday look back on a week. */
 export const weekReview = sqliteTable(
   "week_review",
@@ -356,10 +417,22 @@ export const objectiveRelations = relations(objective, ({ many, one }) => ({
     fields: [objective.choiceId],
     references: [strategyElement.id],
   }),
+  kpi: one(kpi, { fields: [objective.kpiId], references: [kpi.id] }),
+}));
+
+export const kpiRelations = relations(kpi, ({ many, one }) => ({
+  readings: many(kpiReading),
+  objectives: many(objective),
+  element: one(strategyElement, { fields: [kpi.elementId], references: [strategyElement.id] }),
+}));
+
+export const kpiReadingRelations = relations(kpiReading, ({ one }) => ({
+  kpi: one(kpi, { fields: [kpiReading.kpiId], references: [kpi.id] }),
 }));
 
 export const strategyElementRelations = relations(strategyElement, ({ many }) => ({
   goals: many(objective),
+  kpis: many(kpi),
 }));
 
 export const focusOverrideRelations = relations(focusOverride, ({ one }) => ({

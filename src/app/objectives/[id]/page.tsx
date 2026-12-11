@@ -20,6 +20,8 @@ import { checkDraft } from "@/lib/okr-checks";
 import { ConfidenceAlert, ConfidenceSparkline, KindBadge } from "@/components/confidence";
 import { keyResultProgress, objectiveProgress } from "@/lib/progress";
 import { requireUser } from "@/lib/session";
+import { kpiOptions } from "@/lib/kpi-data";
+import { setObjectiveKpiAction } from "@/app/kpis/actions";
 import {
   deleteObjectiveAction,
   reconsiderAction,
@@ -74,9 +76,10 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
   );
   const objectiveSignal = worstSignal([...krSignals.values()]);
   const draftChecks = checkDraft({ title: objective.title, keyResults: objective.keyResults });
-  const [annualGoals, choices] = await Promise.all([
+  const [annualGoals, choices, kpis] = await Promise.all([
     objective.level === "quarterly" ? annualGoalOptions(user.id) : [],
     objective.level === "annual" ? strategyChoiceOptions(user.id) : [],
+    objective.status === "closed" ? [] : kpiOptions(user.id),
   ]);
   const score = candidateScore(objective);
 
@@ -159,6 +162,8 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
           warn={objective.status === "active" && choices.length > 0}
         />
       )}
+
+      <KpiLink objectiveId={objective.id} kpi={objective.kpi} options={kpis} closed={objective.status === "closed"} />
 
       {objective.level === "annual" && (
         <section className="grid gap-2">
@@ -500,5 +505,64 @@ function ChoiceLink({
         )}
       </form>
     </section>
+  );
+}
+
+/** The KPI this goal is meant to move, with a way to change it. Optional: not every goal moves a KPI. */
+function KpiLink({
+  objectiveId,
+  kpi,
+  options,
+  closed,
+}: {
+  objectiveId: string;
+  kpi: { id: string; name: string } | null;
+  options: { id: string; name: string }[];
+  closed: boolean;
+}) {
+  if (closed) {
+    return kpi ? (
+      <p className="text-sm">
+        <span className="text-muted-foreground">Moved KPI: </span>
+        <Link href={`/kpis/${kpi.id}`} className="font-medium underline">
+          {kpi.name}
+        </Link>
+      </p>
+    ) : null;
+  }
+  if (!kpi && options.length === 0) return null;
+  return (
+    <form action={setObjectiveKpiAction} className="flex flex-wrap items-center gap-2 text-sm">
+      <input type="hidden" name="objectiveId" value={objectiveId} />
+      {kpi ? (
+        <span>
+          <span className="text-muted-foreground">Moves KPI: </span>
+          <Link href={`/kpis/${kpi.id}`} className="font-medium underline">
+            {kpi.name}
+          </Link>
+        </span>
+      ) : (
+        <span className="text-muted-foreground">Moves a KPI?</span>
+      )}
+      <label htmlFor="kpiId" className="sr-only">
+        KPI
+      </label>
+      <select
+        id="kpiId"
+        name="kpiId"
+        defaultValue={kpi?.id ?? ""}
+        className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+      >
+        <option value="">None</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </select>
+      <Button type="submit" variant="outline" size="sm">
+        {kpi ? "Change" : "Link"}
+      </Button>
+    </form>
   );
 }

@@ -11,6 +11,8 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# The repository may have no public folder; the image expects one.
+RUN mkdir -p public
 # Build-time placeholders only; the real values are given when the container starts.
 RUN BETTER_AUTH_SECRET=build-only-placeholder BETTER_AUTH_URL=http://localhost:3000 npm run build
 

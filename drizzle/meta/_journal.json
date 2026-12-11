@@ -71,6 +71,13 @@
       "when": 1796969403229,
       "tag": "0009_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796990119427,
+      "tag": "0010_kpi_brief",
+      "breakpoints": true
     }
   ]
 }

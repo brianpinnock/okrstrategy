@@ -8,6 +8,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { KpiChart, KpiStatusBadge, KpiTrend } from "@/components/kpi";
 import { KpiForm, ReadingForm } from "@/components/kpi-forms";
+import { BriefToneBadge, writtenLine } from "@/components/kpi-brief";
+import { getBrief } from "@/lib/kpi-brief-data";
 import { dateCode, directionLabel, formatKpiValue, frequencyLabel, kpiStatus, parseDateCode } from "@/lib/kpi";
 import { elementOptions, getKpi } from "@/lib/kpi-data";
 import { summarise } from "@/lib/kpi-view";
@@ -40,14 +42,19 @@ const objectiveStatus = { candidate: "Candidate", active: "Active", parked: "Not
 
 async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
   const [user, { id }] = await Promise.all([requireCurrent(), params]);
-  const [k, elements, { strategy }, teams, members] = await Promise.all([
+  const [k, elements, { strategy }, teams, members, stored] = await Promise.all([
     getKpi(user, id),
     elementOptions(user),
     getStrategy(user),
     teamOptions(user.workspaceId),
     memberOptions(user.workspaceId),
+    getBrief(user),
   ]);
   if (!k) notFound();
+  const briefItem = stored?.brief.items.find((i) => i.kpiId === k.id) ?? null;
+  const briefStale =
+    stored !== null &&
+    (k.updatedAt > stored.writtenAt || k.readings.some((r) => r.updatedAt > stored.writtenAt));
   const summary = summarise(k);
   const archived = k.archivedAt !== null;
   const activeObjectives = k.objectives.filter((o) => o.status === "active" || o.status === "candidate");
@@ -83,6 +90,23 @@ async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
           )}
         </p>
       </div>
+
+      {briefItem && stored && !archived && (
+        <section aria-label="Grok's read on this KPI" className="grid gap-1.5 rounded-xl border bg-background p-4">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">From the KPI brief</span>
+            <BriefToneBadge tone={briefItem.tone} />
+          </div>
+          <p className="max-w-3xl text-sm">{briefItem.note}</p>
+          <p className="text-xs text-muted-foreground">
+            {writtenLine(stored.writtenAt, stored.writtenBy)}
+            {briefStale && " · readings have changed since"} ·{" "}
+            <Link href="/kpis" className="underline">
+              see the full brief
+            </Link>
+          </p>
+        </section>
+      )}
 
       {struggling && activeObjectives.length === 0 && !archived && (
         <section className="grid gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">

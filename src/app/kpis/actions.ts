@@ -4,8 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/app/objectives/actions";
-import { isDateCode, limitsProblem } from "@/lib/kpi";
+import { grokEnabled, writeKpiBrief } from "@/lib/grok";
+import { dateCode, isDateCode, limitsProblem } from "@/lib/kpi";
+import { briefInput, rawBriefSchema, resolveBrief } from "@/lib/kpi-brief";
+import { fingerprint, saveBrief } from "@/lib/kpi-brief-data";
 import * as kpis from "@/lib/kpi-data";
+import { summarise } from "@/lib/kpi-view";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { getCurrent } from "@/lib/session";
 
 async function signedInUser() {
@@ -142,4 +147,35 @@ export async function setObjectiveKpiAction(formData: FormData) {
   await kpis.setObjectiveKpi(user, objectiveId, kpiId);
   revalidatePath(`/objectives/${objectiveId}`);
   refresh();
+}
+
+/* ---------- KPI brief from Grok ---------- */
+
+export type BriefResult = { error?: string; savedAt?: number };
+
+// One brief serves the whole workspace, so the allowance is per workspace.
+const allowBrief = createRateLimiter(6, 60 * 60 * 1000);
+
+export async function writeBriefAction(): Promise<BriefResult> {
+  const user = await signedInUser();
+  if (!grokEnabled()) return { error: "Grok is not set up on this server." };
+
+  const rows = (await kpis.listKpis(user)).map((k) => ({ ...k, summary: summarise(k) }));
+  if (!rows.some((k) => k.readings.length > 0)) {
+    return { error: "Record at least one reading first, so there is a trend to summarise." };
+  }
+  if (!allowBrief(user.workspaceId)) {
+    return { error: "This workspace has had 6 briefs this hour. Try again later." };
+  }
+
+  try {
+    const input = briefInput(rows, dateCode());
+    const raw = rawBriefSchema.parse(await writeKpiBrief(input.prompt));
+    await saveBrief(user, resolveBrief(raw, input.refs), fingerprint(rows));
+  } catch (error) {
+    console.error("Grok KPI brief failed", error);
+    return { error: "Grok couldn't write the brief right now. Please try again." };
+  }
+  refresh();
+  return { savedAt: Date.now() };
 }

@@ -15,6 +15,13 @@
       "when": 1797004834496,
       "tag": "0001_premortems_and_risks",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797007435782,
+      "tag": "0002_decision_log",
+      "breakpoints": true
     }
   ]
 }

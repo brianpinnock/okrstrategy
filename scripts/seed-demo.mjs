@@ -307,6 +307,74 @@ try {
       mitigation: "Watch the planning notices; our edge is same-day e-bike work, which chains rarely offer.",
     });
 
+    /* Decision log */
+    const ago = (days) => new Date(today.getTime() - days * DAY);
+    const d = (number, data) => ({ id: randomUUID(), workspaceId, number, createdById: me.id, createdAt: data.decidedAt ?? today, ...data });
+    const oneSupplier = d(1, {
+      title: "Buy all parts from one wholesaler",
+      context: "Ordering from four suppliers took hours each week and we kept missing bulk discounts.",
+      options: "One wholesaler for everything\nKeep the four suppliers\nTwo suppliers: one for standard parts, one for e-bike parts",
+      choice: "One wholesaler. The discount and the hours saved outweigh the risk of depending on them.",
+      consequences: "About 8% cheaper parts and one order a week. If they slip, everything slips.",
+      expected: "Parts costs down 8% and no more than one late delivery a month",
+      confidence: 7,
+      reversibility: "two_way",
+      status: "superseded",
+      deciderId: ama.id,
+      decidedAt: ago(150),
+      reviewOn: dateCode(ago(30)),
+      reviewedAt: ago(20),
+      reviewQuality: "good",
+      reviewOutcome: "poor",
+      reviewNotes: "Sound call with what we knew. Nobody expected their courier change; e-bike motor parts went to two-week waits.",
+    });
+    await tx.insert(s.decision).values([
+      oneSupplier,
+      d(2, {
+        title: "Open the second workshop in Riverside",
+        context: "The first workshop is booked three weeks out and regulars are going elsewhere. We can afford one new site this year.",
+        options: "Riverside: bigger, on two commuter routes, higher rent\nOld town: cheaper, less passing trade\nExtend the current workshop's hours instead",
+        choice: "Riverside. Commuters are our where-to-play, and both routes pass the door.",
+        consequences: "Rent is 30% higher than the old town. We need two more mechanics before it opens.",
+        expected: "40 repairs a week within three months of opening",
+        confidence: 6,
+        reversibility: "one_way",
+        dissent: "Leo preferred the old town for its lower rent while the service plan is still young.",
+        status: "decided",
+        deciderId: me.id,
+        objectiveId: second,
+        decidedAt: ago(70),
+        reviewOn: dateCode(new Date(today.getTime() + 90 * DAY)),
+      }),
+      d(3, {
+        title: "Order e-bike motor parts a month ahead from a second supplier",
+        context: "Since the wholesaler changed couriers, motor parts take two weeks, and same-day repairs fell below 60%.",
+        options: "Second supplier for e-bike parts, ordered a month ahead\nPay the wholesaler for express delivery\nStay as we are",
+        choice: "A second supplier for e-bike parts, ordered a month ahead. Express delivery costs more than the stock we'd hold.",
+        consequences: "About $1,200 more stock on the shelves. Two orders a week again.",
+        expected: "Motor parts on the shelf for 95% of jobs",
+        confidence: 8,
+        reversibility: "two_way",
+        status: "decided",
+        deciderId: ama.id,
+        objectiveId: fast,
+        supersedesId: oneSupplier.id,
+        decidedAt: ago(10),
+        reviewOn: dateCode(ago(1)),
+      }),
+      d(4, {
+        title: "Charge a $15 deposit for e-bike diagnostics",
+        context: "One in five diagnostic bookings doesn't turn up, and each one blocks a mechanic for an hour.",
+        options: "$15 deposit, taken off the repair\nReminder texts only\nNo change",
+        choice: "",
+        reversibility: "two_way",
+        status: "proposed",
+        deciderId: ama.id,
+        objectiveId: fast,
+        createdAt: ago(2),
+      }),
+    ]);
+
     /* This week */
     const week = isoWeek(today);
     await tx.insert(s.action).values([

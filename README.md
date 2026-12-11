@@ -15,13 +15,14 @@ OKRStrategy keeps the whole chain in one place: why you exist, the strategy, thi
 - **Focus** – five objectives a quarter per team, one top priority, a scored candidate list and a "not doing" list with reasons.
 - **Check-ins** – weekly progress and confidence scores, with warnings when confidence falls.
 - **KPIs** – the numbers that run the business, with targets, thresholds, owners and trends.
+- **Decision log** – numbered decision records, locked once decided and replaced rather than edited, with a later look back that judges the call apart from the result.
 - **Strategy check and risks** – rule checks for the signs of a weak strategy, pre-mortems on objectives, and a scored risk list.
 - **Grok** – drafts OKRs from a sentence, checks drafts and the strategy, suggests pre-mortem reasons, and writes short briefs on KPI trends and check-ins (see below).
 - **Self-host** – run it on a laptop with nothing else installed, or on a server with PostgreSQL and Docker.
 
 ## Built with Grok
 
-Grok, through the [xAI API](https://docs.x.ai), does six jobs in OKRStrategy. Each one uses structured output (a JSON schema), so the app always gets back data it can check, and each is optional: without an `XAI_API_KEY` the rest of the app works as normal.
+Grok, through the [xAI API](https://docs.x.ai), does seven jobs in OKRStrategy. Each one uses structured output (a JSON schema), so the app always gets back data it can check, and each is optional: without an `XAI_API_KEY` the rest of the app works as normal.
 
 | Feature | Where | What Grok does | Code |
 | --- | --- | --- | --- |
@@ -29,6 +30,7 @@ Grok, through the [xAI API](https://docs.x.ai), does six jobs in OKRStrategy. Ea
 | **Check with Grok** | New objective | Reviews a draft for key results that are really tasks, business-as-usual goals, safe targets and missing counter-measures, and suggests rewrites. | [`reviewOkr`](src/lib/grok.ts) |
 | **Strategy review** | Strategy check | Reads the written strategy and asks whether it holds together: does the policy deal with the diagnosis, do the actions follow the policy, is any of it fluff. A second opinion beside the rule checks; not saved. | [`reviewStrategy`](src/lib/grok.ts) |
 | **Pre-mortem reasons** | Pre-mortem | Imagines the objective has failed and suggests reasons the team hasn't written yet, across people, customers, dependencies and assumptions. You keep only the ones that fit. | [`suggestPremortemReasons`](src/lib/grok.ts) |
+| **Challenge a decision** | Proposed decision | Plays devil's advocate on a proposal before it is decided: options not weighed, untested assumptions, ways it could go wrong, whether it is really easy to reverse. Not saved. | [`challengeDecision`](src/lib/grok.ts) |
 | **KPI brief** | KPIs page | Reads every KPI's readings, target and notes and says what needs attention, what is going well and what to discuss. Saved for the whole workspace. | [`writeKpiBrief`](src/lib/grok.ts), [`kpi-brief.ts`](src/lib/kpi-brief.ts) |
 | **Check-in brief** | Dashboard, per team | Compares each objective's progress with how far through the quarter it is, reads confidence trends and check-in notes, and marks each one on track, at risk or off track. | [`writeCheckinBrief`](src/lib/grok.ts), [`checkin-brief.ts`](src/lib/checkin-brief.ts) |
 
@@ -87,6 +89,7 @@ TypeScript · Next.js · Drizzle ORM · PostgreSQL (PGlite on a laptop) · Bette
 - **Strategy check:** a page of quick checks for the usual signs of a weak strategy, grouped as: faces the challenge (a diagnosis with some depth, and a crux), is more than a list of goals (a guiding policy, coherent actions, where to play and how to win), says it plainly (buzzwords), has goals that can be done (not too many, key results, everything tied to the strategy), makes trade-offs (something on Not doing) and knows its risks. Each failed check links to the fix. **Review with Grok** adds a second opinion on whether the parts hold together. After Rumelt's signs of bad strategy, Porter on trade-offs and Klein's pre-mortem.
 - **Pre-mortems:** from any objective, imagine it is the end of the period and the objective has failed, then write down why, one reason per line (Grok can suggest more). Each reason becomes a risk on the objective; score them all on one page, give each an owner and note what changes in the plan.
 - **Risks:** a list of what could stop your goals, scored by likelihood and impact (1–5 each, with the score kept next to the level), with an owner, a response (reduce, avoid, share or accept), a plan and a date to look again. The Risks page has a heat map; the dashboard lists high risks and overdue reviews; risks can be closed or marked as happened.
+- **Decision log:** record a decision as a numbered proposal (D-001, D-002 …) with its context, the options weighed, what was chosen and why, the consequences, the expected result with a confidence score, and any disagreement. Mark it easy or hard to reverse: a hard-to-reverse one can't be decided until it has at least two options, an expected result and a date to look back. Once decided it is locked; to change course, replace it with a new decision and the old one is marked as replaced. When the date comes, look back and judge the call and the result separately; the Decisions page counts good calls with bad results apart from real mistakes. **Challenge with Grok** gives a devil's-advocate read on a proposal. Decisions link to objectives, and the dashboard shows proposals waiting and look-backs due. After Nygard's decision records, Amazon's reversible and irreversible decisions, and the decision journal.
 - **Draft with Grok:** describe a goal in plain words and Grok drafts the objective and 2–4 key results for you to edit before saving.
 
 ## Getting started
@@ -149,7 +152,7 @@ docker run -d -p 3000:3000 -v okrstrategy-data:/app/data \
 2. Add it to `.env.local` as `XAI_API_KEY=your-key`.
 3. Restart `npm run dev`. "Draft with Grok" appears on the New objective page, and "Write a brief" on the KPIs page and the dashboard.
 
-Drafts send only the goal you type and the quarter to xAI. Each person can request 10 drafts and 10 checks an hour. The KPI brief sends KPI names, targets, readings, reading notes and the titles of linked objectives; each workspace can request 6 briefs an hour. The check-in brief sends objective and key result titles, values, confidence scores, check-in notes and owners' names; each workspace can request 10 an hour. The strategy review sends the strategy text, choices and the titles of this year's goals and this quarter's objectives; each workspace can request 6 an hour. Pre-mortem suggestions send the objective, its key results and the reasons already written; each person can request 10 an hour. Set `XAI_MODEL` to use a different Grok model.
+Drafts send only the goal you type and the quarter to xAI. Each person can request 10 drafts and 10 checks an hour. The KPI brief sends KPI names, targets, readings, reading notes and the titles of linked objectives; each workspace can request 6 briefs an hour. The check-in brief sends objective and key result titles, values, confidence scores, check-in notes and owners' names; each workspace can request 10 an hour. The strategy review sends the strategy text, choices and the titles of this year's goals and this quarter's objectives; each workspace can request 6 an hour. Pre-mortem suggestions send the objective, its key results and the reasons already written; each person can request 10 an hour. A decision challenge sends that decision's text and the title of its objective; each person can request 10 an hour. Set `XAI_MODEL` to use a different Grok model.
 
 Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET` in `.env.local` to a long random value (`openssl rand -base64 32`).
 
@@ -183,7 +186,7 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 - [x] PostgreSQL and a Docker image for self-hosting
 - [x] One-page strategy, printable and exportable
 - [x] Strategy check, pre-mortems and a risk list
-- [ ] Decision log
+- [x] Decision log
 
 ## Contributing
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type BriefKpi, briefInput, parseStoredBrief, resolveBrief, swapRefs } from "./kpi-brief";
+import { type BriefKpi, briefInput, parseStoredBrief, resolveBrief, seriesTrend, swapRefs } from "./kpi-brief";
 
 const kpi = (over: Partial<BriefKpi> = {}): BriefKpi => ({
   id: "id-a",
@@ -82,5 +82,14 @@ describe("swapRefs", () => {
     expect(swapRefs("K1 is falling while K2 improves.", "K", names)).toBe("“Gross margin” is falling while “Churn” improves.");
     expect(swapRefs("Gross margin (K1) is falling.", "K", names)).toBe("Gross margin is falling.");
     expect(swapRefs("K9 and KPI names stay.", "K", names)).toBe("K9 and KPI names stay.");
+  });
+});
+
+describe("seriesTrend", () => {
+  it("allows for whether lower is better", () => {
+    expect(seriesTrend([7.5, 6.1, 3.9], "down")).toBe("improving");
+    expect(seriesTrend([36, 41, 44], "up")).toBe("improving");
+    expect(seriesTrend([52, 63, 57], "down")).toBe("worsening");
+    expect(seriesTrend([1, 2], "up")).toBe("too few readings to call a trend");
   });
 });

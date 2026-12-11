@@ -99,5 +99,7 @@ describe("helpers", () => {
     expect(formatKpiValue(42.5, "%")).toBe("42.5%");
     expect(formatKpiValue(1200, "clients")).toBe("1,200 clients");
     expect(formatKpiValue(3, null)).toBe("3");
+    expect(formatKpiValue(44, "$")).toBe("$44");
+    expect(formatKpiValue(-1500, "R")).toBe("-R1,500");
   });
 });

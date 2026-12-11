@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.mjs",
     "setup": "node -e \"require('fs').existsSync('.env.local')||require('fs').copyFileSync('.env.example','.env.local')\"",
-    "db:import-sqlite": "node scripts/import-sqlite.mjs"
+    "db:import-sqlite": "node scripts/import-sqlite.mjs",
+    "db:seed-demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

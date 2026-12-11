@@ -121,7 +121,14 @@ export function readingDue(frequency: Frequency, lastReadOn: string | null, toda
 
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
 
+/** Currency symbols go in front of the number: $44, not 44 $. */
+const PREFIX_UNITS = new Set(["$", "£", "€", "¥", "R", "R$", "A$", "C$", "NZ$", "US$"]);
+
 export function formatKpiValue(value: number, unit: string | null): string {
   if (!unit) return number.format(value);
-  return unit === "%" ? `${number.format(value)}%` : `${number.format(value)} ${unit}`;
+  if (unit === "%") return `${number.format(value)}%`;
+  if (PREFIX_UNITS.has(unit)) {
+    return value < 0 ? `-${unit}${number.format(-value)}` : `${unit}${number.format(value)}`;
+  }
+  return `${number.format(value)} ${unit}`;
 }

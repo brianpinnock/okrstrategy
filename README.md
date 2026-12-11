@@ -2,21 +2,60 @@
 
 **Open-source OKR and KPI platform for teams that want strategy and execution in one place.**
 
-> Status: early development. Not ready for production use yet.
+> Status: early and moving fast (v0.2). Usable by small teams today; expect changes between versions.
 
-## What it will do
+OKRStrategy keeps the whole chain in one place: why you exist, the strategy, this year's goals, this quarter's objectives, this week's actions and the KPIs that tell you whether it is working. It is built around focus: a hard limit on active objectives, one top priority, a scored backlog and a "not doing" list.
 
-- **OKRs** – set company, team and personal objectives with measurable key results, and see how they align.
-- **KPIs** – track the numbers that run the business, with targets, owners and trends.
-- **Check-ins** – weekly progress updates and confidence scores, so nothing drifts until the end of the quarter.
-- **AI assist** – draft OKRs from a goal and summarise KPI trends (powered by Grok).
-- **Self-host or cloud** – run it on a laptop with nothing else installed, or on a server with PostgreSQL and Docker.
+![The dashboard for one team: its top priority, the year's goals and Grok's check-in brief](docs/screenshots/dashboard-checkin-brief.png)
+
+## What it does
+
+- **OKRs** – company and team objectives with measurable key results, must-hit or stretch, scored before they start and graded when they close.
+- **Strategy** – purpose, values and a long-term goal, a diagnosis and guiding policy, where to play and how to win, all linked down to annual goals and quarterly objectives.
+- **Focus** – five objectives a quarter per team, one top priority, a scored candidate list and a "not doing" list with reasons.
+- **Check-ins** – weekly progress and confidence scores, with warnings when confidence falls.
+- **KPIs** – the numbers that run the business, with targets, thresholds, owners and trends.
+- **Grok** – drafts OKRs from a sentence, checks drafts, and writes short briefs on KPI trends and check-ins (see below).
+- **Self-host** – run it on a laptop with nothing else installed, or on a server with PostgreSQL and Docker.
+
+## Built with Grok
+
+Grok, through the [xAI API](https://docs.x.ai), does four jobs in OKRStrategy. Each one uses structured output (a JSON schema), so the app always gets back data it can check, and each is optional: without an `XAI_API_KEY` the rest of the app works as normal.
+
+| Feature | Where | What Grok does | Code |
+| --- | --- | --- | --- |
+| **Draft with Grok** | New objective | Turns one sentence into an objective and 2–4 measurable key results with start and target values, for you to edit before saving. | [`draftOkr`](src/lib/grok.ts) |
+| **Check with Grok** | New objective | Reviews a draft for key results that are really tasks, business-as-usual goals, safe targets and missing counter-measures, and suggests rewrites. | [`reviewOkr`](src/lib/grok.ts) |
+| **KPI brief** | KPIs page | Reads every KPI's readings, target and notes and says what needs attention, what is going well and what to discuss. Saved for the whole workspace. | [`writeKpiBrief`](src/lib/grok.ts), [`kpi-brief.ts`](src/lib/kpi-brief.ts) |
+| **Check-in brief** | Dashboard, per team | Compares each objective's progress with how far through the quarter it is, reads confidence trends and check-in notes, and marks each one on track, at risk or off track. | [`writeCheckinBrief`](src/lib/grok.ts), [`checkin-brief.ts`](src/lib/checkin-brief.ts) |
+
+How the briefs stay honest:
+
+- The app works out every status and trend itself and hands them to Grok, which is told to repeat them, not recalculate them. Grok writes the words; the numbers come from the database.
+- Items are passed as short references (K1, O2). References Grok invents are dropped, and any it leaves in its text are swapped for real names.
+- Briefs are stored with a fingerprint of the data they were written from, so the page says when readings or check-ins have changed since.
+- Each page says exactly what is sent to xAI, and requests are rate-limited per person or workspace.
+
+The default model is `grok-4.20-0309-non-reasoning` (about two seconds per brief); set `XAI_MODEL` to use another.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/kpi-brief.png" alt="KPI brief: each KPI marked Needs attention, Keep an eye on or Not enough data, with things worth discussing"></td>
+    <td width="50%"><img src="docs/screenshots/draft-with-grok.png" alt="Draft with Grok: one sentence turned into an objective and four key results"></td>
+  </tr>
+  <tr>
+    <td>KPI brief</td>
+    <td>Draft with Grok</td>
+  </tr>
+</table>
 
 ## Tech stack
 
 TypeScript · Next.js · Drizzle ORM · PostgreSQL (PGlite on a laptop) · Better Auth · Tailwind CSS · shadcn/ui · Docker
 
 ## What works today
+
+![The strategy page: purpose, values, long-term goal and the strategy that the year's goals hang from](docs/screenshots/strategy.png)
 
 - Create an account and sign in (email and password).
 - **Workspaces:** everyone starts with a personal workspace and can create more. Invite people with a single-use link (valid 7 days, nothing is emailed: you send it). Members share the strategy, goals and KPIs; weekly plans stay personal. Owners and admins manage people and settings; a workspace always keeps at least one owner. Switch workspaces from the Workspace page.
@@ -56,6 +95,13 @@ npm run dev     # sets up the database on first start
 ```
 
 Then open http://localhost:3000 and create an account.
+
+To look around with realistic data, load the demo business (a fictional bike-repair company with a strategy, two teams, a quarter of check-ins and KPIs). Stop `npm run dev` first, then:
+
+```bash
+npm run db:seed-demo -- you@example.com   # the address you signed up with
+npm run dev
+```
 
 To use your own PostgreSQL server instead, set `DATABASE_URL=postgres://user:password@host:5432/okrstrategy` in `.env.local`. The app applies any new migrations every time it starts.
 
@@ -110,6 +156,7 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 | `npm run typecheck` | Check types |
 | `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations (the app also does this when it starts; stop it first when using the built-in database) |
+| `npm run db:seed-demo -- <email>` | Fill that person's empty workspace with the demo business |
 | `npm run db:import-sqlite -- <file>` | Copy data from a SQLite database used by versions before 0.2 |
 
 ## Roadmap

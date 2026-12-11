@@ -4,7 +4,6 @@ import {
   type KpiStatus,
   type Trend,
   formatKpiValue,
-  statusLabel,
 } from "./kpi";
 
 /**
@@ -43,6 +42,25 @@ export type BriefInput = {
   names: Map<string, string>;
 };
 
+/** Status in words Grok cannot misread: "Watch" alone was taken to mean on target. */
+const statusMeaning: Record<KpiStatus, string> = {
+  on_target: "On target (the target has been reached)",
+  watch: "Watch (not yet at the target, but better than the threshold)",
+  off_target: "Off target (worse than the threshold)",
+  no_target: "No target set",
+  no_data: "No readings yet",
+};
+
+/** First reading against the latest, allowing for whether higher or lower is better. */
+export function seriesTrend(values: number[], direction: Direction): string {
+  if (values.length < 3) return "too few readings to call a trend";
+  const first = values[0];
+  const last = values[values.length - 1];
+  if (first === last) return "flat";
+  const better = direction === "up" ? last > first : last < first;
+  return better ? "improving" : "worsening";
+}
+
 const oneLine = (s: string, max = 200) => s.replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Turns KPIs into plain text for Grok, each with a short reference. */
@@ -67,7 +85,9 @@ export function briefInput(kpis: BriefKpi[], today: string): BriefInput {
       `  Better when: ${k.direction === "up" ? "higher" : "lower"}`,
       `  Target: ${k.target === null ? "none" : fmt(k.target)}; threshold: ${k.threshold === null ? "none" : fmt(k.threshold)}`,
       `  Read: ${k.frequency}`,
-      `  Status: ${statusLabel[k.summary.status]}; change since the reading before: ${k.summary.trend === "none" ? "not enough readings" : k.summary.trend}`,
+      `  Status: ${statusMeaning[k.summary.status]}`,
+      `  Change since the reading before: ${k.summary.trend === "none" ? "not enough readings" : k.summary.trend}`,
+      `  Over all readings shown: ${seriesTrend(points.map((p) => p.value), k.direction)}`,
       `  Readings (oldest first): ${points.length ? points.map((p) => `${p.readOn} ${fmt(p.value)}`).join(", ") : "none"}`,
     ];
     if (notes.length) lines.push(`  Recent notes: ${notes.join(" | ")}`);

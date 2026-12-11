@@ -1,0 +1,278 @@
+// Fills an empty workspace with a fictional bike-repair business, so you can
+// see every part of OKRStrategy with realistic data.
+//
+//   1. Sign up in the app with the address you want to use.
+//   2. Stop the app if it uses the built-in database (only one process may open it).
+//   3. npm run db:seed-demo -- you@example.com
+//
+// The demo goes into that person's first workspace, which must have no goals yet.
+// The two extra people it adds cannot sign in.
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import * as s from "../src/db/schema.ts";
+import { openDatabase } from "./db.mjs";
+
+const email = process.argv[2];
+if (!email) {
+  console.error("Give the email address of an account to seed: npm run db:seed-demo -- you@example.com");
+  process.exit(1);
+}
+
+const { db, kind, close } = await openDatabase();
+const { migrate } = await import(kind === "postgres" ? "drizzle-orm/postgres-js/migrator" : "drizzle-orm/pglite/migrator");
+
+/* ---------- Dates relative to today ---------- */
+
+const DAY = 86_400_000;
+const today = new Date();
+const year = today.getFullYear();
+const q = Math.floor(today.getMonth() / 3) + 1;
+const quarter = `${year}-Q${q}`;
+const quarterStart = new Date(year, (q - 1) * 3, 1);
+const dateCode = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dayNum = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return `${t.getUTCFullYear()}-W${String(Math.ceil(((t - yearStart) / DAY + 1) / 7)).padStart(2, "0")}`;
+}
+/** Fridays from the start of the quarter up to today, oldest first. */
+const fridays = [];
+for (let d = new Date(quarterStart); d <= today; d = new Date(d.getTime() + DAY)) {
+  if (d.getDay() === 5) fridays.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9));
+}
+/** Spreads a list of values over the most recent Fridays. */
+const lastFridays = (n) => fridays.slice(-n);
+
+try {
+  await migrate(db, { migrationsFolder: "./drizzle" });
+
+  const [me] = await db.select().from(s.user).where(eq(s.user.email, email));
+  if (!me) throw new Error(`No account for ${email}. Sign up in the app first.`);
+
+  let [membership] = await db.select().from(s.member).where(eq(s.member.userId, me.id));
+  if (!membership) {
+    const [w] = await db.insert(s.workspace).values({ name: "Brightwater Bikes" }).returning();
+    [membership] = await db.insert(s.member).values({ workspaceId: w.id, userId: me.id, role: "owner" }).returning();
+  }
+  const workspaceId = membership.workspaceId;
+  const existing = await db.select({ id: s.objective.id }).from(s.objective).where(eq(s.objective.workspaceId, workspaceId));
+  if (existing.length > 0) throw new Error("That workspace already has goals. Seed an empty one.");
+
+  await db.transaction(async (tx) => {
+    await tx.update(s.workspace).set({ name: "Brightwater Bikes" }).where(eq(s.workspace.id, workspaceId));
+
+    // Two colleagues so teams, owners and the workload view have something to show.
+    const people = [
+      { id: randomUUID(), name: "Ama Mensah", email: `ama.${randomUUID().slice(0, 8)}@example.test` },
+      { id: randomUUID(), name: "Leo Novak", email: `leo.${randomUUID().slice(0, 8)}@example.test` },
+    ];
+    await tx.insert(s.user).values(people);
+    await tx.insert(s.member).values(people.map((p) => ({ workspaceId, userId: p.id, role: "member" })));
+    const [ama, leo] = people;
+    const owner = (u) => ({ workspaceId, ownerId: u.id });
+
+    /* Why */
+    await tx.insert(s.identity).values({
+      workspaceId,
+      purpose: "Get more people riding bikes every day.",
+      longTermGoal: "One in ten trips in our three cities made by bike.",
+      longTermYear: year + 10,
+      vividDescription:
+        "Commuters drop their bike off on the way to work and pick it up fixed on the way home. Our workshops are the first place people think of when anything goes wrong.",
+    });
+    await tx.insert(s.coreValue).values(
+      [
+        ["Fix it right the first time", "We test-ride every repair before it goes back."],
+        ["Say what we'll do, then do it", "We give a time for every job and call if it will slip."],
+        ["Leave every rider better off", "We show people how to look after their bike, even when it costs us a repair."],
+      ].map(([name, behaviours], position) => ({ ...owner(me), name, behaviours, position })),
+    );
+
+    /* Strategy */
+    await tx.insert(s.strategy).values({
+      workspaceId,
+      diagnosis:
+        "New-bike sales are flat and margins on them are thin. Repairs and rentals are growing, but the workshops are full and riders wait three days on average.",
+      crux: "Workshop capacity, not demand, limits growth.",
+      guidingPolicy: "Be the place riders trust to keep their bike on the road, and grow through service rather than new-bike sales.",
+      aspiration: "The most trusted bike service in each city we work in.",
+      economicEngine: "Profit per workshop hour",
+      economicEngineWhy: "Every hour a mechanic works is our scarcest resource; making each one more profitable funds the next workshop.",
+    });
+    const elements = {};
+    const element = async (kind, text, position) => {
+      const [row] = await tx.insert(s.strategyElement).values({ ...owner(me), kind, text, position }).returning();
+      elements[text] = row.id;
+      return row.id;
+    };
+    await element("where_to_play", "Daily commuters in our three city-centre neighbourhoods", 0);
+    await element("where_to_play", "E-bike owners whose bikes are out of warranty", 1);
+    const sameDay = await element("how_to_win", "Same-day repairs for anything we can fix in under two hours", 0);
+    const plan = await element("how_to_win", "A service plan that keeps a bike running for a fixed monthly price", 1);
+    await element("capability", "Mechanics trained and certified on e-bike motors and batteries", 0);
+    await element("management_system", "A daily workshop board showing every job, its promised time and who has it", 0);
+    await element("coherent_action", "Launch the service plan", 0);
+    await element("coherent_action", "Open a second workshop in the busiest neighbourhood", 1);
+    for (const [i, text] of [
+      "Fast repairs",
+      "Riders tell friends",
+      "More service-plan members",
+      "Steady, booked workshop hours",
+      "Money to hire and train mechanics",
+    ].entries()) {
+      await element("momentum_step", text, i);
+    }
+
+    /* Teams */
+    const [workshop] = await tx
+      .insert(s.team)
+      .values({ workspaceId, name: "Workshop", purpose: "Fix bikes fast and right" })
+      .returning();
+    const [growth] = await tx
+      .insert(s.team)
+      .values({ workspaceId, name: "Growth", purpose: "Win and keep service-plan members" })
+      .returning();
+    await tx.insert(s.teamMember).values([
+      { teamId: workshop.id, userId: ama.id, isLead: true },
+      { teamId: growth.id, userId: leo.id, isLead: true },
+      { teamId: growth.id, userId: me.id },
+    ]);
+
+    /* KPIs, with monthly or weekly readings */
+    const kpi = async ({ owner: who = me, ...data }, readings) => {
+      const [row] = await tx.insert(s.kpi).values({ ...owner(who), ...data }).returning();
+      if (readings.length) {
+        await tx.insert(s.kpiReading).values(
+          readings.map(([readOn, value, note]) => ({ kpiId: row.id, authorId: me.id, readOn, value, note: note ?? null })),
+        );
+      }
+      return row.id;
+    };
+    const monthsBack = (n) => {
+      const out = [];
+      for (let i = n - 1; i >= 0; i--) out.push(dateCode(new Date(year, today.getMonth() - i, 1)));
+      return out;
+    };
+    const months = monthsBack(6);
+    const zip = (dates, values, notes = {}) => dates.map((d, i) => [d, values[i], notes[i]]);
+    const profitKpi = await kpi(
+      { name: "Profit per workshop hour", unit: "$", direction: "up", target: 48, threshold: 40, frequency: "monthly", isEngine: true, position: 0, elementId: null, owner: ama, teamId: workshop.id },
+      zip(months, [36, 38, 37, 41, 43, 44], { 3: "Price list updated" }),
+    );
+    const sameDayKpi = await kpi(
+      { name: "Repairs finished the same day", unit: "%", direction: "up", target: 80, threshold: 60, frequency: "weekly", position: 1, elementId: sameDay, owner: ama, teamId: workshop.id },
+      zip(lastFridays(8).map(dateCode), [52, 55, 58, 61, 60, 63, 59, 57], { 6: "Two mechanics off sick", 7: "Parts delay on e-bike motors" }),
+    );
+    const planKpi = await kpi(
+      { name: "Service-plan members", unit: "members", direction: "up", target: 300, threshold: 150, frequency: "weekly", position: 2, elementId: plan, owner: leo, teamId: growth.id },
+      zip(lastFridays(8).map(dateCode), [12, 30, 51, 74, 98, 121, 140, 163]),
+    );
+    await kpi(
+      { name: "Bikes back within 30 days", unit: "%", direction: "down", target: 3, threshold: 6, frequency: "monthly", position: 3, owner: ama, teamId: workshop.id },
+      zip(months, [7.5, 6.8, 6.1, 5.2, 4.4, 3.9]),
+    );
+    await kpi(
+      { name: "Rider satisfaction (NPS)", direction: "up", target: 60, threshold: 40, frequency: "quarterly", position: 4 },
+      [[dateCode(new Date(year, (q - 2) * 3, 15)), 38], [dateCode(new Date(year, (q - 1) * 3, 15)), 46]],
+    );
+
+    /* Goals: two for the year, three this quarter, a candidate and a "not doing" */
+    const goal = async ({ owner: who = me, ...data }) => {
+      const [row] = await tx
+        .insert(s.objective)
+        .values({ workspaceId, ownerId: who.id, status: "active", activatedAt: quarterStart, ...data })
+        .returning();
+      return row.id;
+    };
+    const serviceGoal = await goal({ level: "annual", period: String(year), title: "Make service the heart of the business", choiceId: plan });
+    const capacityGoal = await goal({ level: "annual", period: String(year), title: "Run every workshop at full, profitable capacity", choiceId: sameDay, kpiId: profitKpi });
+
+    const keyResults = async (objectiveId, krs) => {
+      for (const kr of krs) {
+        const history = kr.history;
+        const [row] = await tx
+          .insert(s.keyResult)
+          .values({
+            objectiveId,
+            title: kr.title,
+            startValue: kr.start,
+            targetValue: kr.target,
+            currentValue: history.length ? history[history.length - 1][0] : kr.start,
+            unit: kr.unit,
+          })
+          .returning();
+        const dates = lastFridays(history.length);
+        if (history.length) {
+          await tx.insert(s.checkIn).values(
+            history.map(([value, confidence, note], i) => ({
+              keyResultId: row.id,
+              authorId: (kr.by ?? me).id,
+              value,
+              confidence,
+              note: note ?? null,
+              createdAt: dates[i],
+              updatedAt: dates[i],
+            })),
+          );
+        }
+      }
+    };
+
+    const fast = await goal({ title: "Fix most bikes the same day", period: quarter, teamId: workshop.id, owner: ama, parentId: capacityGoal, kpiId: sameDayKpi, isTopPriority: true });
+    await keyResults(fast, [
+      { title: "Repairs finished the same day", start: 52, target: 80, unit: "%", by: ama, history: [[55, 8], [58, 8], [61, 7], [60, 7], [63, 6], [59, 5, "Two mechanics off sick"], [57, 4, "Parts delay on e-bike motors"]] },
+      { title: "Average wait for a repair", start: 3, target: 1, unit: "days", by: ama, history: [[2.8, 7], [2.5, 7], [2.2, 7], [2, 7], [1.8, 7], [1.9, 6], [2.1, 5]] },
+      { title: "Common parts in stock every morning", start: 70, target: 95, unit: "%", by: ama, history: [[74, 8], [80, 8], [85, 8], [88, 8], [90, 8], [89, 7], [86, 6, "Supplier switched couriers"]] },
+    ]);
+
+    const launch = await goal({ title: "Launch the service plan", period: quarter, teamId: growth.id, owner: leo, parentId: serviceGoal, kpiId: planKpi, kind: "stretch", isTopPriority: true });
+    await keyResults(launch, [
+      { title: "Service-plan members", start: 0, target: 300, unit: "members", by: leo, history: [[12, 6], [30, 6], [51, 7], [74, 7], [98, 8], [121, 8], [140, 8], [163, 8, "Referral offer is working"]] },
+      { title: "Members who cancel in their first month", start: 10, target: 3, unit: "%", by: leo, history: [[9, 6], [7, 6], [6, 7], [5, 7], [4.5, 8]] },
+    ]);
+
+    const second = await goal({ title: "Open the second workshop", period: quarter, owner: me, parentId: capacityGoal, isTopPriority: true });
+    await keyResults(second, [
+      { title: "Fit-out complete", start: 0, target: 100, unit: "%", history: [[10, 8], [25, 8], [40, 7], [55, 7], [70, 7], [80, 7]] },
+      { title: "Mechanics hired and trained", start: 0, target: 4, unit: "mechanics", history: [[0, 6], [1, 6], [1, 5], [2, 5], [2, 4, "Hard to find e-bike certified mechanics"]] },
+    ]);
+
+    await tx.insert(s.objective).values([
+      {
+        workspaceId,
+        ownerId: leo.id,
+        teamId: growth.id,
+        title: "Offer fleet servicing to local delivery firms",
+        period: `${q === 4 ? year + 1 : year}-Q${q === 4 ? 1 : q + 1}`,
+        status: "candidate",
+        impact: 8,
+        confidence: 6,
+        effort: 5,
+      },
+      {
+        workspaceId,
+        ownerId: me.id,
+        title: "Sell a Brightwater own-brand bike",
+        period: quarter,
+        status: "parked",
+        parkedReason: "New-bike sales are where our margins are thinnest. Revisit once both workshops run at capacity.",
+        parkedAt: quarterStart,
+      },
+    ]);
+
+    /* This week */
+    const week = isoWeek(today);
+    await tx.insert(s.action).values([
+      { ...owner(me), week, text: "Sign the lease for the second workshop", done: true, doneAt: today, position: 0 },
+      { ...owner(me), week, text: "Interview two e-bike mechanics", position: 1 },
+      { ...owner(me), week, text: "Agree the opening date with the landlord", position: 2 },
+    ]);
+  });
+
+  console.log(`Seeded the Brightwater Bikes demo into ${email}'s workspace.`);
+} finally {
+  await close();
+}

@@ -3,10 +3,18 @@
 import { Sparkles } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { writeBriefAction } from "@/app/kpis/actions";
 
-/** Asks Grok for a new KPI brief; the page refreshes when it is saved. */
-export function BriefButton({ label, variant = "default" }: { label: string; variant?: "default" | "outline" }) {
+/** Asks Grok for a new brief; the page refreshes when it is saved. */
+export function BriefButton({
+  label,
+  action,
+  variant = "default",
+}: {
+  label: string;
+  /** A server action that writes and saves the brief. */
+  action: () => Promise<{ error?: string }>;
+  variant?: "default" | "outline";
+}) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -20,7 +28,7 @@ export function BriefButton({ label, variant = "default" }: { label: string; var
         onClick={() =>
           startTransition(async () => {
             setError(null);
-            const result = await writeBriefAction();
+            const result = await action();
             if (result.error) setError(result.error);
           })
         }

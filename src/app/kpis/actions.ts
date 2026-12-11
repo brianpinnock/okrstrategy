@@ -171,7 +171,7 @@ export async function writeBriefAction(): Promise<BriefResult> {
   try {
     const input = briefInput(rows, dateCode());
     const raw = rawBriefSchema.parse(await writeKpiBrief(input.prompt));
-    await saveBrief(user, resolveBrief(raw, input.refs), fingerprint(rows));
+    await saveBrief(user, resolveBrief(raw, input.refs, input.names), fingerprint(rows));
   } catch (error) {
     console.error("Grok KPI brief failed", error);
     return { error: "Grok couldn't write the brief right now. Please try again." };

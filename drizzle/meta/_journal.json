@@ -78,6 +78,13 @@
       "when": 1796990119427,
       "tag": "0010_kpi_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796992411471,
+      "tag": "0011_checkin_brief",
+      "breakpoints": true
     }
   ]
 }

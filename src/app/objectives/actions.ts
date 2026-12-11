@@ -6,11 +6,14 @@ import { z } from "zod";
 import { periodMatchesLevel } from "@/lib/cascade";
 import { KEY_RESULT_LIMIT, OBJECTIVE_LIMIT } from "@/lib/focus";
 import { type ElementKind, elementKinds } from "@/lib/strategy";
-import { draftOkr, grokEnabled, reviewOkr, type OkrDraft, type OkrReview } from "@/lib/grok";
+import { checkinBriefInput, rawCheckinBriefSchema, resolveCheckinBrief } from "@/lib/checkin-brief";
+import { briefObjectives, checkinFingerprint, saveCheckinBrief } from "@/lib/checkin-brief-data";
+import { draftOkr, grokEnabled, reviewOkr, writeCheckinBrief, type OkrDraft, type OkrReview } from "@/lib/grok";
 import * as okr from "@/lib/okr";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { currentPeriod } from "@/lib/progress";
 import { getCurrent } from "@/lib/session";
+import { teamOptions } from "@/lib/team-data";
 
 export type FormState = {
   error?: string;
@@ -579,4 +582,44 @@ export async function reviewDraftAction(input: unknown): Promise<ReviewResult> {
     console.error("Grok review failed", error);
     return { error: "Grok couldn't check that right now. Please try again." };
   }
+}
+
+/* ---------- Check-in brief from Grok ---------- */
+
+export type CheckinBriefResult = { error?: string; savedAt?: number };
+
+// Each team has its own brief, so a workspace gets a bigger allowance than for the KPI brief.
+const allowCheckinBrief = createRateLimiter(10, 60 * 60 * 1000);
+
+/** Writes the brief for this quarter's objectives of one team, or ("workspace") of goals with no team. */
+export async function writeCheckinBriefAction(team: string): Promise<CheckinBriefResult> {
+  const user = await signedInUser();
+  if (!grokEnabled()) return { error: "Grok is not set up on this server." };
+
+  const teams = await teamOptions(user.workspaceId);
+  const teamId = team === "workspace" ? null : team;
+  const teamName = teamId === null ? "Whole workspace" : teams.find((t) => t.id === teamId)?.name;
+  if (!teamName) return { error: "That team no longer exists." };
+
+  const period = currentPeriod();
+  const objectives = await briefObjectives(user, teamId, period);
+  if (objectives.length === 0) return { error: `No active objectives for ${period} to summarise.` };
+  if (!objectives.some((o) => o.keyResults.some((kr) => kr.checkIns.length > 0))) {
+    return { error: "No check-ins yet this quarter, so there is nothing to summarise." };
+  }
+  if (!allowCheckinBrief(user.workspaceId)) {
+    return { error: "This workspace has had 10 check-in briefs this hour. Try again later." };
+  }
+
+  try {
+    const input = checkinBriefInput(objectives, period, teamName, new Date());
+    const raw = rawCheckinBriefSchema.parse(await writeCheckinBrief(input.prompt));
+    await saveCheckinBrief(user, teamId, period, resolveCheckinBrief(raw, input.refs, input.names), checkinFingerprint(objectives, period));
+  } catch (error) {
+    console.error("Grok check-in brief failed", error);
+    return { error: "Grok couldn't write the brief right now. Please try again." };
+  }
+  revalidatePath("/dashboard");
+  revalidatePath("/objectives/[id]", "page");
+  return { savedAt: Date.now() };
 }

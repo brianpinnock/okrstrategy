@@ -39,6 +39,8 @@ export type BriefInput = {
   fingerprintSource: string;
   /** Short reference ("K1") to KPI id. */
   refs: Map<string, string>;
+  /** Short reference to KPI name, to swap any reference Grok leaves in its text. */
+  names: Map<string, string>;
 };
 
 const oneLine = (s: string, max = 200) => s.replace(/\s+/g, " ").trim().slice(0, max);
@@ -46,11 +48,13 @@ const oneLine = (s: string, max = 200) => s.replace(/\s+/g, " ").trim().slice(0,
 /** Turns KPIs into plain text for Grok, each with a short reference. */
 export function briefInput(kpis: BriefKpi[], today: string): BriefInput {
   const refs = new Map<string, string>();
+  const names = new Map<string, string>();
   const blocks: { stable: string; dated: string }[] = [];
 
   kpis.slice(0, BRIEF_MAX_KPIS).forEach((k, i) => {
     const ref = `K${i + 1}`;
     refs.set(ref, k.id);
+    names.set(ref, oneLine(k.name, 120));
     const fmt = (v: number) => formatKpiValue(v, k.unit);
     const points = [...k.readings].slice(0, BRIEF_READINGS).reverse();
     const notes = k.readings
@@ -82,7 +86,7 @@ export function briefInput(kpis: BriefKpi[], today: string): BriefInput {
     ...blocks.map((b) => (b.dated ? `${b.stable}\n${b.dated}` : b.stable)),
   ].join("\n");
 
-  return { prompt, fingerprintSource: blocks.map((b) => b.stable).join("\n"), refs };
+  return { prompt, fingerprintSource: blocks.map((b) => b.stable).join("\n"), refs, names };
 }
 
 /* ---------- What Grok returns ---------- */
@@ -109,24 +113,46 @@ export const briefSchema = z.object({
 export type KpiBrief = z.infer<typeof briefSchema>;
 
 /** Swaps Grok's references for KPI ids, dropping any it made up and any repeats. */
-export function resolveBrief(raw: RawBrief, refs: Map<string, string>): KpiBrief {
+export function resolveBrief(
+  raw: RawBrief,
+  refs: Map<string, string>,
+  names: Map<string, string> = new Map(),
+): KpiBrief {
+  const clean = (text: string) => swapRefs(text.trim(), "K", names);
   const seen = new Set<string>();
   const items: KpiBrief["items"] = [];
   for (const item of raw.items) {
     const kpiId = refs.get(item.ref.trim().toUpperCase());
     if (!kpiId || seen.has(kpiId)) continue;
     seen.add(kpiId);
-    items.push({ kpiId, tone: item.tone, note: item.note.trim() });
+    items.push({ kpiId, tone: item.tone, note: clean(item.note) });
   }
   return {
-    headline: raw.headline.trim(),
+    headline: clean(raw.headline),
     items,
     suggestions: raw.suggestions.map((s) => ({
-      text: s.text.trim(),
+      text: clean(s.text),
       kpiId: refs.get(s.ref.trim().toUpperCase()) ?? null,
     })),
     kpiCount: refs.size,
   };
+}
+
+/**
+ * Replaces references such as "K1" or "(O2)" left in Grok's text with the names
+ * they stand for. Unknown references are left alone.
+ */
+export function swapRefs(text: string, prefix: "K" | "O", names: Map<string, string>): string {
+  const ref = new RegExp(`\\b${prefix}\\d+\\b`);
+  // "(O2)" after a name adds nothing, so it is dropped; a bare "O2" becomes the name.
+  const inBrackets = new RegExp(` ?\\(${ref.source}\\)`, "g");
+  const bare = new RegExp(ref.source, "g");
+  return text
+    .replace(inBrackets, (match) => (names.has(match.replace(/[ ()]/g, "")) ? "" : match))
+    .replace(bare, (match) => {
+      const name = names.get(match);
+      return name ? `“${name}”` : match;
+    });
 }
 
 /** Reads a stored brief, or null if it can't be read. */

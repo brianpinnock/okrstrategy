@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { action, kpi, member, objective, team, teamMember, user } from "@/db/schema";
+import { action, kpi, member, objective, team, teamMember, user, checkinBrief } from "@/db/schema";
 import type { Scope } from "@/lib/scope";
 
 /**
@@ -79,6 +79,10 @@ export async function updateTeam(workspaceId: string, teamId: string, data: { na
 /** Deletes a team. Its goals and KPIs stay, and move to the whole workspace. */
 export async function deleteTeam(workspaceId: string, teamId: string) {
   await db.delete(team).where(and(eq(team.id, teamId), eq(team.workspaceId, workspaceId)));
+  // The team's goals move to the whole workspace; its check-in briefs no longer apply.
+  await db
+    .delete(checkinBrief)
+    .where(and(eq(checkinBrief.workspaceId, workspaceId), eq(checkinBrief.scopeKey, teamId)));
 }
 
 export async function addTeamMember(workspaceId: string, teamId: string, userId: string) {

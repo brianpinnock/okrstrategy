@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type BriefKpi, briefInput, parseStoredBrief, resolveBrief } from "./kpi-brief";
+import { type BriefKpi, briefInput, parseStoredBrief, resolveBrief, swapRefs } from "./kpi-brief";
 
 const kpi = (over: Partial<BriefKpi> = {}): BriefKpi => ({
   id: "id-a",
@@ -73,5 +73,14 @@ describe("resolveBrief", () => {
     expect(brief.kpiCount).toBe(2);
     expect(parseStoredBrief(JSON.stringify(brief))).toEqual(brief);
     expect(parseStoredBrief("not json")).toBeNull();
+  });
+});
+
+describe("swapRefs", () => {
+  const names = new Map([["K1", "Gross margin"], ["K2", "Churn"]]);
+  it("swaps bare references for names and drops bracketed ones", () => {
+    expect(swapRefs("K1 is falling while K2 improves.", "K", names)).toBe("“Gross margin” is falling while “Churn” improves.");
+    expect(swapRefs("Gross margin (K1) is falling.", "K", names)).toBe("Gross margin is falling.");
+    expect(swapRefs("K9 and KPI names stay.", "K", names)).toBe("K9 and KPI names stay.");
   });
 });

@@ -456,6 +456,28 @@ export const kpiBrief = sqliteTable(
   (t) => [uniqueIndex("kpi_brief_workspace_idx").on(t.workspaceId)],
 );
 
+/**
+ * Grok's written read of a quarter's check-ins for one team, or for the goals
+ * that belong to the whole workspace. Replaced each time someone asks again.
+ */
+export const checkinBrief = sqliteTable(
+  "checkin_brief",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** A team id, or "workspace" for goals with no team. */
+    scopeKey: text("scope_key").notNull(),
+    period: text("period").notNull(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    /** Hash of the check-in data the brief was written from, to tell when it is out of date. */
+    fingerprint: text("fingerprint").notNull(),
+    /** The brief as JSON (see src/lib/checkin-brief.ts). */
+    content: text("content").notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("checkin_brief_scope_idx").on(t.workspaceId, t.scopeKey, t.period)],
+);
+
 /** The Friday look back on a week. */
 export const weekReview = sqliteTable(
   "week_review",
@@ -561,6 +583,10 @@ export const kpiRelations = relations(kpi, ({ many, one }) => ({
   element: one(strategyElement, { fields: [kpi.elementId], references: [strategyElement.id] }),
   owner: one(user, { fields: [kpi.ownerId], references: [user.id] }),
   team: one(team, { fields: [kpi.teamId], references: [team.id] }),
+}));
+
+export const checkinBriefRelations = relations(checkinBrief, ({ one }) => ({
+  createdBy: one(user, { fields: [checkinBrief.createdById], references: [user.id] }),
 }));
 
 export const kpiBriefRelations = relations(kpiBrief, ({ one }) => ({

@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CheckinToneBadge } from "@/components/checkin-brief";
+import { writtenLine } from "@/components/kpi-brief";
+import { getCheckinBrief } from "@/lib/checkin-brief-data";
 import { Star, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -86,6 +89,16 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
   ]);
   const [members, teams] = await Promise.all([memberOptions(user.workspaceId), teamOptions(user.workspaceId)]);
   const score = candidateScore(objective);
+  const stored =
+    isActive && objective.level === "quarterly"
+      ? await getCheckinBrief(user, objective.teamId, objective.period)
+      : null;
+  const briefItem = stored?.brief.items.find((i) => i.objectiveId === objective.id) ?? null;
+  const briefStale =
+    stored !== null &&
+    objective.keyResults.some(
+      (kr) => kr.updatedAt > stored.writtenAt || kr.checkIns.some((c) => c.createdAt > stored.writtenAt),
+    );
 
   // Ask the activation questions we already know about up front.
   let activation: ActivateState = {};
@@ -304,6 +317,23 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
             Reconsider it as a candidate
           </Button>
         </form>
+      )}
+
+      {briefItem && stored && (
+        <section aria-label="Grok's read on this objective" className="grid gap-1.5 rounded-xl border bg-background p-4">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">From the check-in brief</span>
+            <CheckinToneBadge tone={briefItem.tone} />
+          </div>
+          <p className="max-w-3xl text-sm">{briefItem.note}</p>
+          <p className="text-xs text-muted-foreground">
+            {writtenLine(stored.writtenAt, stored.writtenBy)}
+            {briefStale && " · check-ins have changed since"} ·{" "}
+            <Link href={`/dashboard?team=${objective.teamId ?? "workspace"}`} className="underline">
+              see the full brief
+            </Link>
+          </p>
+        </section>
       )}
 
       <section className="grid gap-4">

@@ -3,6 +3,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Star, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { CheckinBriefPanel } from "@/components/checkin-brief";
+import { briefObjectives, checkinFingerprint, getCheckinBrief } from "@/lib/checkin-brief-data";
+import { scopeKey } from "@/lib/checkin-brief";
+import { grokEnabled } from "@/lib/grok";
+import type { Scope } from "@/lib/scope";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
 import { currentYear } from "@/lib/cascade";
@@ -66,6 +71,24 @@ function TeamTabs({
       {tab("/dashboard?team=workspace", "Whole workspace", current === null)}
       {teams.map((t) => tab(`/dashboard?team=${t.id}`, t.name, current === t.id, mine.includes(t.id)))}
     </nav>
+  );
+}
+
+/** The Grok check-in brief for the quarter's objectives in this tab. */
+async function CheckinBriefSection({ scope, teamId, period }: { scope: Scope; teamId: string | null; period: string }) {
+  const [objectives, stored] = await Promise.all([
+    briefObjectives(scope, teamId, period),
+    getCheckinBrief(scope, teamId, period),
+  ]);
+  return (
+    <CheckinBriefPanel
+      stored={stored}
+      names={new Map(objectives.map((o) => [o.id, o.title]))}
+      stale={stored !== null && stored.fingerprint !== checkinFingerprint(objectives, period)}
+      grokEnabled={grokEnabled()}
+      team={scopeKey(teamId)}
+      period={period}
+    />
   );
 }
 
@@ -278,6 +301,12 @@ async function Focus({
           ))}
         </ul>
       </section>
+
+      {thisQuarter.length > 0 && (
+        <Suspense fallback={null}>
+          <CheckinBriefSection scope={user} teamId={teamId} period={period} />
+        </Suspense>
+      )}
 
       {otherQuarters.length > 0 && (
         <section className="grid gap-3">

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CircleCheck, CircleMinus, CircleX, Sparkles, TriangleAlert } from "lucide-react";
-import { BriefButton } from "@/components/kpi-brief-button";
+import { writeBriefAction } from "@/app/kpis/actions";
+import { BriefButton } from "@/components/brief-button";
 import { type BriefTone, type KpiBrief, toneLabel, toneRank } from "@/lib/kpi-brief";
 import { cn } from "@/lib/utils";
 
@@ -65,7 +66,7 @@ export function KpiBriefPanel({
             going well and what to ask about. {PRIVACY}
           </p>
         </div>
-        <BriefButton label="Write a brief" />
+        <BriefButton label="Write a brief" action={writeBriefAction} />
       </section>
     );
   }
@@ -84,7 +85,7 @@ export function KpiBriefPanel({
           </h2>
           <p className="text-xs text-muted-foreground">{writtenLine(stored.writtenAt, stored.writtenBy)}</p>
         </div>
-        {grokEnabled && <BriefButton label="Write a new brief" variant="outline" />}
+        {grokEnabled && <BriefButton label="Write a new brief" action={writeBriefAction} variant="outline" />}
       </div>
 
       {stale && (

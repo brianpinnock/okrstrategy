@@ -375,6 +375,65 @@ try {
       }),
     ]);
 
+    /* Assumptions: what would have to be true, with one tripwire already gone off */
+    await tx.insert(s.assumption).values([
+      {
+        workspaceId,
+        createdById: me.id,
+        statement: "We can finish most repairs within two hours with the mechanics we have",
+        why: "Same-day repair is how we win. If we can't do it at today's staffing, the choice needs more people or a narrower promise.",
+        elementId: sameDay,
+        ownerId: ama.id,
+        testPlan: "Track same-day repairs weekly; time every job on the workshop board for a month.",
+        confidence: "holding",
+        kpiId: sameDayKpi,
+        tripwireValue: 60,
+        tripwireWhen: "below",
+        reviewOn: dateCode(new Date(today.getTime() + 21 * DAY)),
+        createdAt: ago(60),
+      },
+      {
+        workspaceId,
+        createdById: me.id,
+        statement: "Commuters will pay a fixed monthly price to keep their bike running",
+        why: "The service plan is half of how we win, and it funds the second workshop.",
+        elementId: plan,
+        ownerId: leo.id,
+        testPlan: "Sign up the first 150 members at full price, with no launch discount.",
+        confidence: "holding",
+        kpiId: planKpi,
+        tripwireValue: 150,
+        tripwireWhen: "below",
+        reviewOn: dateCode(new Date(today.getTime() + 45 * DAY)),
+        createdAt: ago(55),
+      },
+      {
+        workspaceId,
+        createdById: me.id,
+        statement: "We can hire e-bike certified mechanics fast enough to staff the second workshop",
+        why: "Without them the second workshop opens short-handed and same-day repairs fall in both.",
+        objectiveId: second,
+        ownerId: me.id,
+        testPlan: "Advertise two roles now and count qualified applicants within three weeks.",
+        confidence: "shaky",
+        reviewOn: dateCode(ago(1)),
+        createdAt: ago(40),
+      },
+      {
+        workspaceId,
+        createdById: me.id,
+        statement: "Riders who use us once will tell their friends",
+        why: "Word of mouth is the second step of the momentum loop; paid ads would eat the margin.",
+        ownerId: leo.id,
+        testPlan: "Ask every new plan member how they heard of us.",
+        confidence: "holding",
+        status: "confirmed",
+        resolutionNote: "One in four new plan members came through a referral, and NPS rose from 38 to 46.",
+        resolvedAt: ago(5),
+        createdAt: ago(80),
+      },
+    ]);
+
     /* This week */
     const week = isoWeek(today);
     await tx.insert(s.action).values([

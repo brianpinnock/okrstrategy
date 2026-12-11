@@ -10,6 +10,9 @@ import { KpiChart, KpiStatusBadge, KpiTrend } from "@/components/kpi";
 import { KpiForm, ReadingForm } from "@/components/kpi-forms";
 import { BriefToneBadge, writtenLine } from "@/components/kpi-brief";
 import { getBrief } from "@/lib/kpi-brief-data";
+import { ConfidenceBadge, TripwireBadge, AssumptionStatusBadge } from "@/components/assumption";
+import { describeTripwire, tripwireState } from "@/lib/assumption";
+import { assumptionsForKpi, latestReading } from "@/lib/assumption-data";
 import { dateCode, directionLabel, formatKpiValue, frequencyLabel, kpiStatus, parseDateCode } from "@/lib/kpi";
 import { elementOptions, getKpi } from "@/lib/kpi-data";
 import { summarise } from "@/lib/kpi-view";
@@ -42,13 +45,14 @@ const objectiveStatus = { candidate: "Candidate", active: "Active", parked: "Not
 
 async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
   const [user, { id }] = await Promise.all([requireCurrent(), params]);
-  const [k, elements, { strategy }, teams, members, stored] = await Promise.all([
+  const [k, elements, { strategy }, teams, members, stored, assumptions] = await Promise.all([
     getKpi(user, id),
     elementOptions(user),
     getStrategy(user),
     teamOptions(user.workspaceId),
     memberOptions(user.workspaceId),
     getBrief(user),
+    assumptionsForKpi(user, id),
   ]);
   if (!k) notFound();
   const briefItem = stored?.brief.items.find((i) => i.kpiId === k.id) ?? null;
@@ -155,7 +159,7 @@ async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
         {k.readings.length === 0 ? (
           <p className="text-sm text-muted-foreground">No readings yet. Record the current value to start the trend.</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border bg-background">
+          <div className="relative overflow-x-auto rounded-xl border bg-background">
             <table className="w-full text-sm">
               <thead className="text-left text-muted-foreground">
                 <tr className="border-b">
@@ -208,6 +212,37 @@ async function KpiDetail({ params }: { params: Promise<{ id: string }> }) {
                 <span className="text-xs text-muted-foreground">
                   {levelName[o.level]} · {objectiveStatus[o.status]}
                 </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="grid gap-2">
+        <h2 className="text-lg font-medium">Assumptions watching this KPI</h2>
+        {assumptions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            None. An assumption can use this KPI as a tripwire: an alert when a reading says it may no longer hold.{" "}
+            <Link href="/assumptions/new" className="underline">
+              Add an assumption
+            </Link>
+          </p>
+        ) : (
+          <ul className="grid gap-2">
+            {assumptions.map((a) => (
+              <li key={a.id}>
+                <Link
+                  href={`/assumptions/${a.id}`}
+                  className="grid gap-1 rounded-xl border bg-background px-4 py-3 text-sm transition-colors hover:border-foreground/30"
+                >
+                  <span className="flex flex-wrap items-center gap-2">
+                    <TripwireBadge state={tripwireState(a, latestReading(a))} />
+                    <ConfidenceBadge confidence={a.confidence} />
+                    <AssumptionStatusBadge status={a.status} />
+                  </span>
+                  <span className="font-medium">{a.statement}</span>
+                  <span className="text-muted-foreground">{describeTripwire(a, a.kpi)}</span>
+                </Link>
               </li>
             ))}
           </ul>

@@ -29,6 +29,9 @@ import { memberOptions } from "@/lib/workspace-data";
 import { OwnershipForm } from "@/components/ownership-form";
 import { RiskLevelBadge, RiskStatusBadge } from "@/components/risk";
 import { premortemsForObjective, risksForObjective } from "@/lib/risk-data";
+import { decisionsForObjective } from "@/lib/decision-data";
+import { decisionCode } from "@/lib/decision";
+import { DecisionStatusBadge } from "@/components/decision";
 import { sortRisks } from "@/lib/risk";
 import { setObjectiveKpiAction } from "@/app/kpis/actions";
 import {
@@ -90,11 +93,12 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
     objective.level === "annual" ? strategyChoiceOptions(user) : [],
     objective.status === "closed" ? [] : kpiOptions(user),
   ]);
-  const [members, teams, risks, premortems] = await Promise.all([
+  const [members, teams, risks, premortems, decisions] = await Promise.all([
     memberOptions(user.workspaceId),
     teamOptions(user.workspaceId),
     risksForObjective(user, objective.id),
     premortemsForObjective(user, objective.id),
+    decisionsForObjective(user, objective.id),
   ]);
   const score = candidateScore(objective);
   const stored =
@@ -396,6 +400,32 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
         risks={risks}
         premortems={premortems}
       />
+
+      <section id="decisions" className="grid gap-3 rounded-xl border bg-background p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-medium">Decisions</h2>
+          <Link href={`/decisions/new?objective=${objective.id}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+            Record a decision
+          </Link>
+        </div>
+        {decisions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No decisions recorded for this objective. Record the ones that would be costly to get wrong.
+          </p>
+        ) : (
+          <ul className="grid gap-1.5 text-sm">
+            {decisions.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs text-muted-foreground">{decisionCode(d.number)}</span>
+                <Link href={`/decisions/${d.id}`} className="underline">
+                  {d.title}
+                </Link>
+                <DecisionStatusBadge status={d.status} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {objective.status !== "parked" && objective.status !== "closed" && (
         <Card>

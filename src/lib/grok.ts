@@ -452,3 +452,20 @@ export async function suggestPremortemReasons(input: string): Promise<string[]> 
   return premortemSuggestionSchema.parse(await askGrok("premortem_reasons", PREMORTEM_PROMPT, input, premortemResponseSchema, 0.6))
     .reasons;
 }
+
+/* ---------- Challenging a decision ---------- */
+
+const DECISION_CHALLENGE_PROMPT = `You are a constructive devil's advocate for a team about to make a decision. Challenge the written proposal so the team decides with their eyes open.
+Look for:
+- Options that were not considered, including doing nothing or a smaller first step.
+- Assumptions the decision depends on that are not stated or tested.
+- The most likely ways it could go wrong, and early signs that it is going wrong.
+- Whether "easy to reverse" or "hard to reverse" is judged right.
+- An expected result that is vague or can't be checked later.
+- Consequences or costs that are missing.
+Give at most 5 issues, most important first. In "part", name the section, such as "Options", "Context", "Expected result" or "Reversibility". If the proposal is sound, say so and return no issues.
+Do not decide for the team. Write in plain English. Keep each problem and suggestion to one or two sentences.`;
+
+export async function challengeDecision(input: string): Promise<OkrReview> {
+  return reviewSchema.parse(await askGrok("decision_challenge", DECISION_CHALLENGE_PROMPT, input, reviewResponseSchema, 0.4));
+}

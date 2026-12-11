@@ -725,3 +725,72 @@ export const riskRelations = relations(risk, ({ one }) => ({
   premortem: one(premortem, { fields: [risk.premortemId], references: [premortem.id] }),
   owner: one(user, { fields: [risk.ownerId], references: [user.id] }),
 }));
+
+/* ---------- Decision log ---------- */
+
+export const decisionStatuses = ["proposed", "decided", "superseded", "withdrawn"] as const;
+export const decisionReversibility = ["two_way", "one_way"] as const;
+export const reviewGrades = ["good", "mixed", "poor"] as const;
+
+/**
+ * A decision record: numbered, with its context, the options weighed, what
+ * was decided and what is expected to follow. Locked once decided; a later
+ * decision replaces it instead of editing it. After Michael Nygard's
+ * architecture decision records (2011), with the reversible / hard-to-reverse
+ * split from Amazon's 2016 shareholder letter and a later review that judges
+ * the decision apart from how it turned out, as in a decision journal.
+ */
+export const decision = pgTable(
+  "decision",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** 1, 2, 3 … within the workspace. */
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    /** The situation and the forces at play. */
+    context: text("context"),
+    /** The options weighed, one per line. */
+    options: text("options"),
+    /** What was decided, and why. */
+    choice: text("choice"),
+    /** What follows from it, good and bad. */
+    consequences: text("consequences"),
+    /** What you expect to happen, and how you will know. */
+    expected: text("expected"),
+    /** How confident the decider is that it will work, 1 to 10. */
+    confidence: integer("confidence"),
+    /** Easy to undo, or hard to undo. */
+    reversibility: text("reversibility", { enum: decisionReversibility }).notNull().default("two_way"),
+    /** Who disagreed and why, so the minority view stays on record. */
+    dissent: text("dissent"),
+    status: text("status", { enum: decisionStatuses }).notNull().default("proposed"),
+    /** The one person who makes the call. */
+    deciderId: text("decider_id").references(() => user.id, { onDelete: "set null" }),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    objectiveId: text("objective_id").references(() => objective.id, { onDelete: "set null" }),
+    /** The earlier decision this one replaces. */
+    supersedesId: text("supersedes_id").references((): AnyPgColumn => decision.id, { onDelete: "set null" }),
+    decidedAt: ts("decided_at"),
+    /** When to look back on it, "YYYY-MM-DD". */
+    reviewOn: text("review_on"),
+    reviewedAt: ts("reviewed_at"),
+    /** Was it a good decision, given what was known at the time? */
+    reviewQuality: text("review_quality", { enum: reviewGrades }),
+    /** How did it turn out? */
+    reviewOutcome: text("review_outcome", { enum: reviewGrades }),
+    reviewNotes: text("review_notes"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("decision_workspace_number_idx").on(t.workspaceId, t.number),
+    index("decision_objective_idx").on(t.objectiveId),
+  ],
+);
+
+export const decisionRelations = relations(decision, ({ one }) => ({
+  decider: one(user, { fields: [decision.deciderId], references: [user.id], relationName: "decider" }),
+  createdBy: one(user, { fields: [decision.createdById], references: [user.id], relationName: "decisionAuthor" }),
+  objective: one(objective, { fields: [decision.objectiveId], references: [objective.id] }),
+  supersedes: one(decision, { fields: [decision.supersedesId], references: [decision.id], relationName: "supersedes" }),
+}));

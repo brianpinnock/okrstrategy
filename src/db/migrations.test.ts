@@ -43,6 +43,15 @@ describe("migrations", () => {
     expect(risks.map((r) => r.title)).toEqual(["Rates rise"]);
     expect(risks[0].status).toBe("open");
 
+    // Decision numbers are unique per workspace, and a replaced decision keeps its record.
+    await db.insert(schema.decision).values({ id: "d1", workspaceId: "w1", number: 1, title: "First", status: "decided" });
+    await db.insert(schema.decision).values({ id: "d2", workspaceId: "w1", number: 2, title: "Second", supersedesId: "d1" });
+    await expect(db.insert(schema.decision).values({ workspaceId: "w1", number: 2, title: "Clash" })).rejects.toThrow();
+    await db.delete(schema.decision).where(sql`id = 'd1'`);
+    const [second] = await db.select().from(schema.decision);
+    expect(second.supersedesId).toBeNull();
+    expect(second.reversibility).toBe("two_way");
+
     // Deleting the workspace removes its goals.
     await db.delete(schema.workspace);
     const left = await db.execute(sql`select count(*)::int as n from objective`);

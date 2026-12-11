@@ -52,6 +52,18 @@ describe("migrations", () => {
     expect(second.supersedesId).toBeNull();
     expect(second.reversibility).toBe("two_way");
 
+    // One meeting per team (or for the whole workspace) per week; an issue outlives its meeting.
+    await db.insert(schema.meeting).values([
+      { id: "m1", workspaceId: "w1", teamId: null, week: "2027-W02" },
+      { id: "m2", workspaceId: "w1", teamId: "t1", week: "2027-W02" },
+    ]);
+    await expect(db.insert(schema.meeting).values({ workspaceId: "w1", teamId: null, week: "2027-W02" })).rejects.toThrow();
+    await db.insert(schema.issue).values({ id: "i1", workspaceId: "w1", teamId: "t1", title: "Slow", status: "solved", meetingId: "m2" });
+    await db.delete(schema.meeting).where(sql`id = 'm2'`);
+    const [solved] = await db.select().from(schema.issue);
+    expect(solved.meetingId).toBeNull();
+    expect(solved.rank).toBe(0);
+
     // An assumption outlives the KPI behind its tripwire and the choice it sat behind.
     await db.insert(schema.strategyElement).values({ id: "e1", workspaceId: "w1", ownerId: "u1", kind: "how_to_win", text: "Speed" });
     await db.insert(schema.kpi).values({ id: "k1", workspaceId: "w1", ownerId: "u1", name: "Same-day repairs" });

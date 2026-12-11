@@ -867,3 +867,90 @@ export const assumptionRelations = relations(assumption, ({ one }) => ({
   createdBy: one(user, { fields: [assumption.createdById], references: [user.id], relationName: "assumptionAuthor" }),
   kpi: one(kpi, { fields: [assumption.kpiId], references: [kpi.id] }),
 }));
+
+/* ---------- Weekly team meeting and issues ---------- */
+
+export const issueStatuses = ["open", "solved"] as const;
+
+/**
+ * A weekly team meeting: what was said and who came. One per team (or for the
+ * whole workspace) per week. The agenda itself is built from live data each
+ * time, so only the notes are kept. After the weekly session in McChesney,
+ * Covey and Huling's execution model and Patrick Lencioni's tactical meeting.
+ */
+export const meeting = pgTable(
+  "meeting",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** The team that met. Empty means the whole workspace. */
+    teamId: text("team_id").references(() => team.id, { onDelete: "cascade" }),
+    /** ISO week, e.g. "2026-W50". */
+    week: text("week").notNull(),
+    /** When someone pressed "Start meeting". Empty until then. */
+    heldAt: ts("held_at"),
+    /** Who came, as free text. */
+    attendees: text("attendees"),
+    notes: text("notes"),
+    /** Grok's draft of the agenda notes as JSON (see src/lib/meeting.ts). */
+    brief: text("brief"),
+    briefAt: ts("brief_at"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("meeting_scope_week_idx").on(t.workspaceId, sql`coalesce(${t.teamId}, '')`, t.week)],
+);
+
+/**
+ * Something a team needs to talk through and settle: raised, discussed, then
+ * solved with a short note of what was decided. Ranked so the most important
+ * comes first. May point at the objective, key result, KPI or risk it is about.
+ */
+export const issue = pgTable(
+  "issue",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** The team whose list it is on. Empty means the whole workspace. */
+    teamId: text("team_id").references(() => team.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    /** At most one of these four is set. */
+    objectiveId: text("objective_id").references(() => objective.id, { onDelete: "set null" }),
+    keyResultId: text("key_result_id").references(() => keyResult.id, { onDelete: "set null" }),
+    kpiId: text("kpi_id").references(() => kpi.id, { onDelete: "set null" }),
+    riskId: text("risk_id").references(() => risk.id, { onDelete: "set null" }),
+    raisedById: text("raised_by_id").references(() => user.id, { onDelete: "set null" }),
+    ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+    /** Lower comes first. */
+    rank: integer("rank").notNull().default(0),
+    status: text("status", { enum: issueStatuses }).notNull().default("open"),
+    /** What was decided, written when it is solved. */
+    resolution: text("resolution"),
+    solvedAt: ts("solved_at"),
+    /** The meeting it was solved in, if it was solved during one. */
+    meetingId: text("meeting_id").references(() => meeting.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("issue_workspace_status_idx").on(t.workspaceId, t.status),
+    index("issue_meeting_idx").on(t.meetingId),
+  ],
+);
+
+export const meetingRelations = relations(meeting, ({ many, one }) => ({
+  team: one(team, { fields: [meeting.teamId], references: [team.id] }),
+  createdBy: one(user, { fields: [meeting.createdById], references: [user.id] }),
+  solved: many(issue),
+}));
+
+export const issueRelations = relations(issue, ({ one }) => ({
+  team: one(team, { fields: [issue.teamId], references: [team.id] }),
+  objective: one(objective, { fields: [issue.objectiveId], references: [objective.id] }),
+  keyResult: one(keyResult, { fields: [issue.keyResultId], references: [keyResult.id] }),
+  kpi: one(kpi, { fields: [issue.kpiId], references: [kpi.id] }),
+  risk: one(risk, { fields: [issue.riskId], references: [risk.id] }),
+  raisedBy: one(user, { fields: [issue.raisedById], references: [user.id], relationName: "issueRaisedBy" }),
+  owner: one(user, { fields: [issue.ownerId], references: [user.id], relationName: "issueOwner" }),
+  meeting: one(meeting, { fields: [issue.meetingId], references: [meeting.id] }),
+}));

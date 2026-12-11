@@ -21,6 +21,9 @@ export async function UserMenu() {
         <Link href="/week" className="hover:underline">
           This week
         </Link>
+        <Link href="/meeting" className="hover:underline">
+          Meeting
+        </Link>
         <Link href="/strategy" className="hover:underline">
           Strategy
         </Link>

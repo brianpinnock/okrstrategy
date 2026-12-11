@@ -436,12 +436,87 @@ try {
       },
     ]);
 
-    /* This week */
+    /* This week, and last week's commitments for the weekly meeting */
     const week = isoWeek(today);
+    const lastWeek = isoWeek(new Date(today.getTime() - 7 * DAY));
+    const twoWeeksAgo = isoWeek(new Date(today.getTime() - 14 * DAY));
     await tx.insert(s.action).values([
       { ...owner(me), week, text: "Sign the lease for the second workshop", done: true, doneAt: today, position: 0 },
-      { ...owner(me), week, text: "Interview two e-bike mechanics", position: 1 },
+      { ...owner(me), week, text: "Interview two e-bike mechanics", position: 1, carriedOver: 1 },
       { ...owner(me), week, text: "Agree the opening date with the landlord", position: 2 },
+      { ...owner(me), week: lastWeek, text: "Get three quotes for the workshop fit-out", done: true, doneAt: ago(5), position: 0 },
+      { ...owner(me), week: lastWeek, text: "Post the e-bike mechanic job ad", done: true, doneAt: ago(6), position: 1 },
+      { ...owner(ama), week: lastWeek, text: "Set up the second parts supplier", done: true, doneAt: ago(4), position: 0 },
+      { ...owner(ama), week: lastWeek, text: "Cross-train Sam on e-bike motors", position: 1, carriedOver: 1 },
+      { ...owner(leo), week: lastWeek, text: "Launch the referral offer email", done: true, doneAt: ago(5), position: 0 },
+      { ...owner(leo), week: lastWeek, text: "Call ten members who cancelled", position: 1 },
+      { ...owner(ama), week, text: "Count the e-bike parts on the shelf every morning", position: 0 },
+    ]);
+
+    /* Issues, and last week's meeting for the Workshop team */
+    const [pastMeeting] = await tx
+      .insert(s.meeting)
+      .values({
+        workspaceId,
+        teamId: workshop.id,
+        week: lastWeek,
+        heldAt: ago(7),
+        attendees: "Ama, Sam, Jo",
+        notes: "Same-day repairs slipped again because of motor parts. Ama to set up the second supplier this week.",
+        createdById: ama.id,
+      })
+      .returning();
+    await tx.insert(s.meeting).values({
+      workspaceId,
+      teamId: workshop.id,
+      week: twoWeeksAgo,
+      heldAt: ago(14),
+      attendees: "Ama, Sam",
+      notes: "Two mechanics off sick. Moved diagnostics to the afternoons.",
+      createdById: ama.id,
+    });
+    const sameDayKr = (await tx.select().from(s.keyResult).where(eq(s.keyResult.objectiveId, fast))).find(
+      (kr) => kr.title === "Repairs finished the same day",
+    );
+    await tx.insert(s.issue).values([
+      {
+        workspaceId,
+        teamId: workshop.id,
+        title: "Motor parts keep arriving late",
+        detail: "Since the courier change, motor parts take up to two weeks.",
+        keyResultId: sameDayKr?.id ?? null,
+        raisedById: ama.id,
+        ownerId: ama.id,
+        rank: 0,
+      },
+      {
+        workspaceId,
+        teamId: workshop.id,
+        title: "Only one mechanic can work on e-bike motors",
+        raisedById: ama.id,
+        rank: 1,
+      },
+      {
+        workspaceId,
+        teamId: growth.id,
+        title: "Members who cancel say the plan is hard to use",
+        raisedById: leo.id,
+        ownerId: leo.id,
+        kpiId: planKpi,
+        rank: 0,
+      },
+      {
+        workspaceId,
+        teamId: workshop.id,
+        title: "Diagnostic no-shows block a mechanic for an hour",
+        status: "solved",
+        resolution: "Propose a $15 deposit for e-bike diagnostics; Ama to write up the decision.",
+        solvedAt: ago(7),
+        meetingId: pastMeeting.id,
+        raisedById: ama.id,
+        ownerId: ama.id,
+        rank: 0,
+      },
     ]);
   });
 

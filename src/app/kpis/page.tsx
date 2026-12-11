@@ -5,7 +5,10 @@ import { CalendarClock, Gauge, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { KpiSparkline, KpiStatusBadge, KpiTrend } from "@/components/kpi";
+import { KpiBriefPanel } from "@/components/kpi-brief";
+import { grokEnabled } from "@/lib/grok";
 import { KPI_GUIDE, formatKpiValue, frequencyLabel } from "@/lib/kpi";
+import { fingerprint, getBrief } from "@/lib/kpi-brief-data";
 import { listKpis } from "@/lib/kpi-data";
 import { summarise } from "@/lib/kpi-view";
 import { requireCurrent } from "@/lib/session";
@@ -43,7 +46,7 @@ async function KpiList({
 }) {
   const [user, params] = await Promise.all([requireCurrent(), searchParams]);
   const archived = params.show === "archived";
-  const rows = await listKpis(user, archived);
+  const [rows, stored] = await Promise.all([listKpis(user, archived), archived ? null : getBrief(user)]);
   const kpis = rows.map((k) => ({ ...k, summary: summarise(k) }));
   const due = kpis.filter((k) => k.summary.due).length;
 
@@ -70,6 +73,15 @@ async function KpiList({
           <CalendarClock className="size-4" />
           {due === 1 ? "1 KPI is due a reading." : `${due} KPIs are due a reading.`}
         </p>
+      )}
+
+      {!archived && kpis.length > 0 && (
+        <KpiBriefPanel
+          stored={stored}
+          names={new Map(kpis.map((k) => [k.id, k.name]))}
+          stale={stored !== null && stored.fingerprint !== fingerprint(kpis)}
+          grokEnabled={grokEnabled()}
+        />
       )}
 
       {kpis.length === 0 ? (

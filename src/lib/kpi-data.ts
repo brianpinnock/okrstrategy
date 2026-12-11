@@ -41,7 +41,7 @@ export async function listKpis(s: Scope, archived = false) {
     orderBy: [desc(kpi.isEngine), asc(kpi.position), asc(kpi.createdAt)],
     with: {
       readings: {
-        columns: { readOn: true, value: true },
+        columns: { readOn: true, value: true, note: true },
         orderBy: [desc(kpiReading.readOn), desc(kpiReading.createdAt)],
         limit: 12,
       },

@@ -614,7 +614,7 @@ export async function writeCheckinBriefAction(team: string): Promise<CheckinBrie
   try {
     const input = checkinBriefInput(objectives, period, teamName, new Date());
     const raw = rawCheckinBriefSchema.parse(await writeCheckinBrief(input.prompt));
-    await saveCheckinBrief(user, teamId, period, resolveCheckinBrief(raw, input.refs, input.names), checkinFingerprint(objectives, period));
+    await saveCheckinBrief(user, teamId, period, resolveCheckinBrief(raw, input.refs, input.names, input.statuses), checkinFingerprint(objectives, period));
   } catch (error) {
     console.error("Grok check-in brief failed", error);
     return { error: "Grok couldn't write the brief right now. Please try again." };

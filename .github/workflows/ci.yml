@@ -12,7 +12,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: file:./data/ci.db
+      # DATABASE_URL is left empty, so the app uses the built-in database (PGlite).
       BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else
       BETTER_AUTH_URL: http://localhost:3000
       NEXT_TELEMETRY_DISABLED: 1
@@ -28,3 +28,33 @@ jobs:
       - run: npm test
       - run: npm run db:migrate
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the app with PostgreSQL
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
+            echo "BETTER_AUTH_URL=http://localhost:3000"
+          } > .env
+          docker compose up -d --build --wait --wait-timeout 240
+      - name: Sign up and open the dashboard
+        run: |
+          curl -fsS http://localhost:3000/api/health
+          curl -fsS -o /dev/null http://localhost:3000/
+          curl -fsS -c jar -X POST http://localhost:3000/api/auth/sign-up/email \
+            -H 'Content-Type: application/json' -H 'Origin: http://localhost:3000' \
+            -d '{"name":"CI","email":"ci@example.test","password":"ci-only-password-1234"}' -o /dev/null
+          status=$(curl -s -b jar -o page.html -w '%{http_code}' http://localhost:3000/dashboard)
+          echo "Dashboard: $status"
+          test "$status" = 200
+          grep -q "This quarter" page.html
+      - name: App logs
+        if: always()
+        run: docker compose logs app
+      - name: Stop
+        if: always()
+        run: docker compose down -v

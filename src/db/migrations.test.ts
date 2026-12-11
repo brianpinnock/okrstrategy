@@ -1,0 +1,41 @@
+import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { describe, expect, it } from "vitest";
+import * as schema from "./schema";
+
+describe("migrations", () => {
+  it("build the schema on an empty PostgreSQL and enforce one top priority per team", async () => {
+    const client = new PGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: "./drizzle" });
+
+    await db.insert(schema.user).values({ id: "u1", name: "Sam", email: "sam@example.test" });
+    await db.insert(schema.workspace).values({ id: "w1", name: "Acme" });
+    const goal = (id: string, teamId: string | null) => ({
+      id,
+      workspaceId: "w1",
+      ownerId: "u1",
+      teamId,
+      title: `Goal ${id}`,
+      period: "2027-Q1",
+      status: "active" as const,
+      isTopPriority: true,
+    });
+    await db.insert(schema.team).values({ id: "t1", workspaceId: "w1", name: "Sales" });
+    await db.insert(schema.objective).values([goal("o1", null), goal("o2", "t1")]);
+    // A second top priority for the whole workspace is refused.
+    await expect(db.insert(schema.objective).values(goal("o3", null))).rejects.toThrow();
+
+    const [row] = await db.select().from(schema.objective).where(sql`id = 'o1'`);
+    expect(row.createdAt).toBeInstanceOf(Date);
+    expect(row.isTopPriority).toBe(true);
+
+    // Deleting the workspace removes its goals.
+    await db.delete(schema.workspace);
+    const left = await db.execute(sql`select count(*)::int as n from objective`);
+    expect(left.rows[0]).toEqual({ n: 0 });
+    await client.close();
+  }, 30_000);
+});

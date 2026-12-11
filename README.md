@@ -10,11 +10,11 @@
 - **KPIs** – track the numbers that run the business, with targets, owners and trends.
 - **Check-ins** – weekly progress updates and confidence scores, so nothing drifts until the end of the quarter.
 - **AI assist** – draft OKRs from a goal and summarise KPI trends (powered by Grok).
-- **Self-host or cloud** – run it on a laptop with SQLite, or on a server with PostgreSQL and Docker.
+- **Self-host or cloud** – run it on a laptop with nothing else installed, or on a server with PostgreSQL and Docker.
 
 ## Tech stack
 
-TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Tailwind CSS · shadcn/ui · Docker
+TypeScript · Next.js · Drizzle ORM · PostgreSQL (PGlite on a laptop) · Better Auth · Tailwind CSS · shadcn/ui · Docker
 
 ## What works today
 
@@ -44,17 +44,50 @@ TypeScript · Next.js · Drizzle ORM · SQLite / PostgreSQL · Better Auth · Ta
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+You need [Node.js](https://nodejs.org) 24 or newer. No database server is needed: with `DATABASE_URL` left empty the app runs [PGlite](https://pglite.dev), PostgreSQL built into the app, and keeps its data in `./data/pglite`.
 
 ```bash
 git clone https://github.com/brianpinnock/okrstrategy.git
 cd okrstrategy
 npm install
-npm run setup   # creates .env.local and the local database
-npm run dev
+npm run setup   # creates .env.local
+npm run dev     # sets up the database on first start
 ```
 
 Then open http://localhost:3000 and create an account.
+
+To use your own PostgreSQL server instead, set `DATABASE_URL=postgres://user:password@host:5432/okrstrategy` in `.env.local`. The app applies any new migrations every time it starts.
+
+### Upgrading from an earlier version (SQLite)
+
+Versions before 0.2 kept data in a SQLite file. To bring it across, stop the app and run:
+
+```bash
+npm run db:import-sqlite -- data/okrstrategy.db
+```
+
+It copies every table into the database `DATABASE_URL` points at (or the built-in one), which must be empty. The SQLite file is left as it was.
+
+## Running with Docker
+
+The repository includes a `Dockerfile` and a `compose.yaml` that run the app with PostgreSQL 17.
+
+```bash
+cp docker.env.example .env   # then fill in POSTGRES_PASSWORD and BETTER_AUTH_SECRET
+docker compose up -d
+```
+
+Open http://localhost:3000 (or the `PORT` you set). Data lives in the `db-data` volume; back it up with `docker compose exec db pg_dump -U okrstrategy okrstrategy > backup.sql`. To upgrade, pull the new code and run `docker compose up -d --build`; migrations run when the app starts. Put it behind a reverse proxy with HTTPS before others use it, and set `BETTER_AUTH_URL` to the address people use.
+
+To run the image on its own with the built-in database, mount a volume for its data:
+
+```bash
+docker build -t okrstrategy .
+docker run -d -p 3000:3000 -v okrstrategy-data:/app/data \
+  -e BETTER_AUTH_SECRET="$(openssl rand -base64 32)" -e BETTER_AUTH_URL=http://localhost:3000 okrstrategy
+```
+
+`/api/health` answers 200 when the app can reach its database.
 
 ### Turning on Grok (optional)
 
@@ -75,7 +108,8 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 | `npm run lint` | Check code style |
 | `npm run typecheck` | Check types |
 | `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
-| `npm run db:migrate` | Apply migrations to the database |
+| `npm run db:migrate` | Apply migrations (the app also does this when it starts; stop it first when using the built-in database) |
+| `npm run db:import-sqlite -- <file>` | Copy data from a SQLite database used by versions before 0.2 |
 
 ## Roadmap
 
@@ -91,7 +125,7 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 - [x] Check draft OKRs, with rules and with Grok
 - [x] Summarise KPI trends with Grok
 - [x] Summarise key result check-ins with Grok
-- [ ] PostgreSQL support and a Docker image for self-hosting
+- [x] PostgreSQL and a Docker image for self-hosting
 
 ## Contributing
 

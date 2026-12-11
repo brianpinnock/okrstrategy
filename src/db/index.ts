@@ -1,17 +1,80 @@
-import "server-only";
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { createClient } from "@libsql/client";
-import { drizzle } from "drizzle-orm/libsql";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
+import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
+import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
+import { migrate as migratePostgres } from "drizzle-orm/postgres-js/migrator";
+import postgres from "postgres";
 import * as schema from "./schema";
 
-const url = process.env.DATABASE_URL ?? "file:./data/okrstrategy.db";
+/**
+ * The database. With DATABASE_URL set to a postgres:// address it uses that
+ * PostgreSQL server. Without it, it runs PGlite (PostgreSQL compiled to
+ * WebAssembly) on files in ./data/pglite, so a laptop needs no database server.
+ */
 
-// Make sure the folder for a local SQLite file exists.
-if (url.startsWith("file:")) {
-  mkdirSync(dirname(url.slice("file:".length)), { recursive: true });
+type Database = ReturnType<typeof drizzlePostgres<typeof schema>>;
+
+type Connection = { db: Database; kind: "postgres" | "pglite"; migrated?: Promise<void> };
+
+// Kept on globalThis so that every copy of this module (instrumentation, routes,
+// hot reloads) shares one connection. PGlite must only be opened once per folder.
+const KEY = Symbol.for("okrstrategy.db");
+const store = globalThis as typeof globalThis & { [KEY]?: Connection };
+
+export function databaseUrl(): string | null {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) return null;
+  if (!/^postgres(ql)?:\/\//.test(url)) {
+    throw new Error(
+      "DATABASE_URL must be a postgres:// address. Leave it empty to use the built-in database in ./data/pglite.",
+    );
+  }
+  return url;
 }
 
-const client = createClient({ url });
+export const pgliteDir = () => process.env.PGLITE_DIR?.trim() || "./data/pglite";
 
-export const db = drizzle(client, { schema });
+function connect(): Connection {
+  const existing = store[KEY];
+  if (existing) return existing;
+
+  const url = databaseUrl();
+  let connection: Connection;
+  if (url) {
+    const client = postgres(url, { max: Number(process.env.DATABASE_POOL_SIZE) || 10 });
+    connection = { db: drizzlePostgres(client, { schema }), kind: "postgres" };
+  } else {
+    const dir = pgliteDir();
+    mkdirSync(dir, { recursive: true });
+    const client = new PGlite(dir);
+    // Both drivers expose the same query builder; only the raw result type differs.
+    connection = { db: drizzlePglite(client, { schema }) as unknown as Database, kind: "pglite" };
+  }
+  store[KEY] = connection;
+  return connection;
+}
+
+/** Connects on first use, so that building the app never opens the database. */
+export const db = new Proxy({} as Database, {
+  get(_, prop) {
+    const real = connect().db;
+    const value = Reflect.get(real, prop, real);
+    return typeof value === "function" ? value.bind(real) : value;
+  },
+});
+
+/** Applies any migrations in ./drizzle that have not run yet. Safe to call more than once. */
+export function migrateDatabase(): Promise<void> {
+  const connection = connect();
+  connection.migrated ??= (async () => {
+    const migrationsFolder = join(process.cwd(), "drizzle");
+    if (connection.kind === "postgres") {
+      await migratePostgres(connection.db, { migrationsFolder });
+    } else {
+      await migratePglite(connection.db as unknown as Parameters<typeof migratePglite>[0], { migrationsFolder });
+    }
+  })();
+  return connection.migrated;
+}

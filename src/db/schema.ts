@@ -1,21 +1,24 @@
 import { relations, sql } from "drizzle-orm";
 import {
-  type AnySQLiteColumn,
+  type AnyPgColumn,
+  boolean,
+  doublePrecision,
   index,
   integer,
-  real,
-  sqliteTable,
+  pgTable,
   text,
+  timestamp,
   uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+} from "drizzle-orm/pg-core";
+
+/** A point in time, stored with its time zone and read as a Date. */
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 const timestamps = {
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at")
     .notNull()
-    .default(sql`(unixepoch() * 1000)`),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .notNull()
-    .default(sql`(unixepoch() * 1000)`)
+    .defaultNow()
     .$onUpdate(() => new Date()),
 };
 
@@ -26,20 +29,20 @@ const id = () =>
 
 /* ---------- Authentication (tables used by Better Auth) ---------- */
 
-export const user = sqliteTable("user", {
+export const user = pgTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
+  emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
   ...timestamps,
 });
 
-export const session = sqliteTable(
+export const session = pgTable(
   "session",
   {
     id: text("id").primaryKey(),
-    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    expiresAt: ts("expires_at").notNull(),
     token: text("token").notNull().unique(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
@@ -51,7 +54,7 @@ export const session = sqliteTable(
   (t) => [index("session_user_id_idx").on(t.userId)],
 );
 
-export const account = sqliteTable(
+export const account = pgTable(
   "account",
   {
     id: text("id").primaryKey(),
@@ -63,8 +66,8 @@ export const account = sqliteTable(
     accessToken: text("access_token"),
     refreshToken: text("refresh_token"),
     idToken: text("id_token"),
-    accessTokenExpiresAt: integer("access_token_expires_at", { mode: "timestamp_ms" }),
-    refreshTokenExpiresAt: integer("refresh_token_expires_at", { mode: "timestamp_ms" }),
+    accessTokenExpiresAt: ts("access_token_expires_at"),
+    refreshTokenExpiresAt: ts("refresh_token_expires_at"),
     scope: text("scope"),
     password: text("password"),
     ...timestamps,
@@ -72,11 +75,11 @@ export const account = sqliteTable(
   (t) => [index("account_user_id_idx").on(t.userId)],
 );
 
-export const verification = sqliteTable("verification", {
+export const verification = pgTable("verification", {
   id: text("id").primaryKey(),
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
-  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  expiresAt: ts("expires_at").notNull(),
   ...timestamps,
 });
 
@@ -86,7 +89,7 @@ export const verification = sqliteTable("verification", {
  * A shared space for one organisation or team: its strategy, goals and KPIs.
  * Everyone signs up with a personal workspace and can be invited to others.
  */
-export const workspace = sqliteTable("workspace", {
+export const workspace = pgTable("workspace", {
   id: id(),
   name: text("name").notNull(),
   ...timestamps,
@@ -94,7 +97,7 @@ export const workspace = sqliteTable("workspace", {
 
 export const memberRoles = ["owner", "admin", "member"] as const;
 
-export const member = sqliteTable(
+export const member = pgTable(
   "member",
   {
     id: id(),
@@ -115,7 +118,7 @@ export const member = sqliteTable(
 );
 
 /** A single-use invitation link to join a workspace. */
-export const invite = sqliteTable(
+export const invite = pgTable(
   "invite",
   {
     id: id(),
@@ -130,9 +133,9 @@ export const invite = sqliteTable(
     createdById: text("created_by_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    expiresAt: ts("expires_at").notNull(),
     acceptedById: text("accepted_by_id").references(() => user.id, { onDelete: "set null" }),
-    acceptedAt: integer("accepted_at", { mode: "timestamp_ms" }),
+    acceptedAt: ts("accepted_at"),
     ...timestamps,
   },
   (t) => [index("invite_workspace_id_idx").on(t.workspaceId)],
@@ -142,7 +145,7 @@ export const invite = sqliteTable(
  * A group of people inside a workspace who own goals and KPIs together, such
  * as Sales or Platform. Goals with no team belong to the whole workspace.
  */
-export const team = sqliteTable(
+export const team = pgTable(
   "team",
   {
     id: id(),
@@ -157,7 +160,7 @@ export const team = sqliteTable(
   (t) => [index("team_workspace_id_idx").on(t.workspaceId)],
 );
 
-export const teamMember = sqliteTable(
+export const teamMember = pgTable(
   "team_member",
   {
     id: id(),
@@ -168,7 +171,7 @@ export const teamMember = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     /** Leads can add and remove people in their team. */
-    isLead: integer("is_lead", { mode: "boolean" }).notNull().default(false),
+    isLead: boolean("is_lead").notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -184,7 +187,7 @@ const workspaceId = () =>
 
 /* ---------- OKRs ---------- */
 
-export const objective = sqliteTable(
+export const objective = pgTable(
   "objective",
   {
     id: id(),
@@ -194,19 +197,19 @@ export const objective = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     /** The team that owns it. Empty means the whole workspace. */
-    teamId: text("team_id").references((): AnySQLiteColumn => team.id, { onDelete: "set null" }),
+    teamId: text("team_id").references((): AnyPgColumn => team.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     description: text("description"),
     /** Where it sits in the cascade: a goal for the year, or an objective for a quarter. */
     level: text("level", { enum: ["annual", "quarterly"] }).notNull().default("quarterly"),
     /** The strategic choice an annual goal serves. */
-    choiceId: text("choice_id").references((): AnySQLiteColumn => strategyElement.id, {
+    choiceId: text("choice_id").references((): AnyPgColumn => strategyElement.id, {
       onDelete: "set null",
     }),
     /** The KPI this goal is meant to move, if any. */
-    kpiId: text("kpi_id").references((): AnySQLiteColumn => kpi.id, { onDelete: "set null" }),
+    kpiId: text("kpi_id").references((): AnyPgColumn => kpi.id, { onDelete: "set null" }),
     /** The annual goal a quarterly objective supports. Empty means it links to nothing above it. */
-    parentId: text("parent_id").references((): AnySQLiteColumn => objective.id, {
+    parentId: text("parent_id").references((): AnyPgColumn => objective.id, {
       onDelete: "set null",
     }),
     /**
@@ -231,21 +234,21 @@ export const objective = sqliteTable(
     confidence: integer("confidence"),
     effort: integer("effort"),
     /** The one objective that matters most in its quarter. At most one per owner and period. */
-    isTopPriority: integer("is_top_priority", { mode: "boolean" }).notNull().default(false),
-    activatedAt: integer("activated_at", { mode: "timestamp_ms" }),
+    isTopPriority: boolean("is_top_priority").notNull().default(false),
+    activatedAt: ts("activated_at"),
     /** Why it is on the "Not doing" list. */
     parkedReason: text("parked_reason"),
-    parkedAt: integer("parked_at", { mode: "timestamp_ms" }),
+    parkedAt: ts("parked_at"),
     /** Answer to "What does this replace?" when it was added mid-quarter. */
     replacesObjectiveId: text("replaces_objective_id").references(
-      (): AnySQLiteColumn => objective.id,
+      (): AnyPgColumn => objective.id,
       { onDelete: "set null" },
     ),
     /** Why it was added mid-quarter without replacing anything. */
     addedReason: text("added_reason"),
     /** End-of-period grade, 0.0 to 1.0. */
-    finalScore: real("final_score"),
-    closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+    finalScore: doublePrecision("final_score"),
+    closedAt: ts("closed_at"),
     /** The closing review: what happened, why, and what to do differently next time. */
     reviewWhatHappened: text("review_what_happened"),
     reviewWhy: text("review_why"),
@@ -258,7 +261,7 @@ export const objective = sqliteTable(
     // One top priority per team (or for the whole workspace) per period.
     uniqueIndex("objective_one_top_priority_idx")
       .on(t.workspaceId, sql`coalesce(${t.teamId}, '')`, t.period)
-      .where(sql`${t.isTopPriority} = 1`),
+      .where(sql`${t.isTopPriority} = true`),
   ],
 );
 
@@ -266,7 +269,7 @@ export const objective = sqliteTable(
  * The top of the cascade: why the organisation exists and where it is going.
  * One per workspace.
  */
-export const identity = sqliteTable("identity", {
+export const identity = pgTable("identity", {
   workspaceId: text("workspace_id")
     .primaryKey()
     .references(() => workspace.id, { onDelete: "cascade" }),
@@ -281,7 +284,7 @@ export const identity = sqliteTable("identity", {
 });
 
 /** Core values, each with the behaviours that show it in practice. */
-export const coreValue = sqliteTable(
+export const coreValue = pgTable(
   "core_value",
   {
     id: id(),
@@ -301,7 +304,7 @@ export const coreValue = sqliteTable(
  * The single-value parts of the strategy: Rumelt's diagnosis and guiding
  * policy, the winning aspiration, and the economic engine.
  */
-export const strategy = sqliteTable("strategy", {
+export const strategy = pgTable("strategy", {
   workspaceId: text("workspace_id")
     .primaryKey()
     .references(() => workspace.id, { onDelete: "cascade" }),
@@ -333,7 +336,7 @@ export const strategyElementKinds = [
  * The list parts of the strategy: coherent actions, the strategic choices,
  * and the steps of the momentum loop. Annual goals link to one of these.
  */
-export const strategyElement = sqliteTable(
+export const strategyElement = pgTable(
   "strategy_element",
   {
     id: id(),
@@ -353,7 +356,7 @@ export const strategyElement = sqliteTable(
  * A commitment for one week, ideally moving a key result forward.
  * After Christina Wodtke's Monday commitments and Friday wins (Radical Focus, 2015).
  */
-export const action = sqliteTable(
+export const action = pgTable(
   "action",
   {
     id: id(),
@@ -365,8 +368,8 @@ export const action = sqliteTable(
     week: text("week").notNull(),
     text: text("text").notNull(),
     keyResultId: text("key_result_id").references(() => keyResult.id, { onDelete: "set null" }),
-    done: integer("done", { mode: "boolean" }).notNull().default(false),
-    doneAt: integer("done_at", { mode: "timestamp_ms" }),
+    done: boolean("done").notNull().default(false),
+    doneAt: ts("done_at"),
     /** How many times it has been moved on to a later week. */
     carriedOver: integer("carried_over").notNull().default(0),
     position: integer("position").notNull().default(0),
@@ -380,7 +383,7 @@ export const action = sqliteTable(
  * target, as in Kaplan and Norton's Balanced Scorecard. Objectives come and go;
  * KPIs keep running, and an objective can be set to move one.
  */
-export const kpi = sqliteTable(
+export const kpi = pgTable(
   "kpi",
   {
     id: id(),
@@ -389,7 +392,7 @@ export const kpi = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     /** The team that owns it. Empty means the whole workspace. */
-    teamId: text("team_id").references((): AnySQLiteColumn => team.id, { onDelete: "set null" }),
+    teamId: text("team_id").references((): AnyPgColumn => team.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     description: text("description"),
     /** Free-text unit, e.g. "%", "clients", "R". */
@@ -397,12 +400,12 @@ export const kpi = sqliteTable(
     /** Whether a higher or a lower value is better. */
     direction: text("direction", { enum: ["up", "down"] }).notNull().default("up"),
     /** The value to reach or hold. */
-    target: real("target"),
+    target: doublePrecision("target"),
     /**
      * The worst value that is still acceptable. Between this and the target the
      * KPI is "watch"; past it, "off target".
      */
-    threshold: real("threshold"),
+    threshold: doublePrecision("threshold"),
     /** How often a new reading is expected. */
     frequency: text("frequency", { enum: ["weekly", "monthly", "quarterly"] })
       .notNull()
@@ -410,15 +413,15 @@ export const kpi = sqliteTable(
     /** The strategy element this KPI tracks, such as a strategic choice or the economic engine. */
     elementId: text("element_id").references(() => strategyElement.id, { onDelete: "set null" }),
     /** Marks the KPI that measures the economic engine's denominator. */
-    isEngine: integer("is_engine", { mode: "boolean" }).notNull().default(false),
-    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    isEngine: boolean("is_engine").notNull().default(false),
+    archivedAt: ts("archived_at"),
     position: integer("position").notNull().default(0),
     ...timestamps,
   },
   (t) => [index("kpi_workspace_id_idx").on(t.workspaceId)],
 );
 
-export const kpiReading = sqliteTable(
+export const kpiReading = pgTable(
   "kpi_reading",
   {
     id: id(),
@@ -430,7 +433,7 @@ export const kpiReading = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     /** The date the value applies to, "YYYY-MM-DD". */
     readOn: text("read_on").notNull(),
-    value: real("value").notNull(),
+    value: doublePrecision("value").notNull(),
     note: text("note"),
     ...timestamps,
   },
@@ -441,7 +444,7 @@ export const kpiReading = sqliteTable(
  * Grok's written summary of the workspace's KPI trends. One per workspace,
  * replaced each time someone asks for a new one.
  */
-export const kpiBrief = sqliteTable(
+export const kpiBrief = pgTable(
   "kpi_brief",
   {
     id: id(),
@@ -460,7 +463,7 @@ export const kpiBrief = sqliteTable(
  * Grok's written read of a quarter's check-ins for one team, or for the goals
  * that belong to the whole workspace. Replaced each time someone asks again.
  */
-export const checkinBrief = sqliteTable(
+export const checkinBrief = pgTable(
   "checkin_brief",
   {
     id: id(),
@@ -479,7 +482,7 @@ export const checkinBrief = sqliteTable(
 );
 
 /** The Friday look back on a week. */
-export const weekReview = sqliteTable(
+export const weekReview = pgTable(
   "week_review",
   {
     id: id(),
@@ -501,7 +504,7 @@ export const weekReview = sqliteTable(
  * A recorded decision to go over a focus limit: more active objectives in a
  * quarter, or more key results on one objective, than the limit allows.
  */
-export const focusOverride = sqliteTable(
+export const focusOverride = pgTable(
   "focus_override",
   {
     id: id(),
@@ -522,7 +525,7 @@ export const focusOverride = sqliteTable(
   (t) => [index("focus_override_workspace_id_idx").on(t.workspaceId)],
 );
 
-export const keyResult = sqliteTable(
+export const keyResult = pgTable(
   "key_result",
   {
     id: id(),
@@ -530,9 +533,9 @@ export const keyResult = sqliteTable(
       .notNull()
       .references(() => objective.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
-    startValue: real("start_value").notNull().default(0),
-    targetValue: real("target_value").notNull(),
-    currentValue: real("current_value").notNull().default(0),
+    startValue: doublePrecision("start_value").notNull().default(0),
+    targetValue: doublePrecision("target_value").notNull(),
+    currentValue: doublePrecision("current_value").notNull().default(0),
     /** Free-text unit, e.g. "%", "clients", "R". */
     unit: text("unit"),
     ...timestamps,
@@ -540,7 +543,7 @@ export const keyResult = sqliteTable(
   (t) => [index("key_result_objective_id_idx").on(t.objectiveId)],
 );
 
-export const checkIn = sqliteTable(
+export const checkIn = pgTable(
   "check_in",
   {
     id: id(),
@@ -550,7 +553,7 @@ export const checkIn = sqliteTable(
     authorId: text("author_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    value: real("value").notNull(),
+    value: doublePrecision("value").notNull(),
     /** How confident the owner is of hitting the target, 1 (low) to 10 (high). */
     confidence: integer("confidence").notNull(),
     note: text("note"),

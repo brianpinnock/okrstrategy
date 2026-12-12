@@ -519,6 +519,229 @@ try {
         rank: 0,
       },
     ]);
+
+    /* Strategy history: last quarter's plan and how it ended, and the plan for this quarter */
+    const prevQuarter = q === 1 ? `${year - 1}-Q4` : `${year}-Q${q - 1}`;
+    const prevStart = new Date(q === 1 ? year - 1 : year, q === 1 ? 9 : (q - 2) * 3, 1);
+    const prevEnd = new Date(quarterStart.getTime() - DAY + 17 * 3_600_000);
+    const lastQuarterGoal = async ({ owner: who = me, krs, ...data }) => {
+      const [row] = await tx
+        .insert(s.objective)
+        .values({ workspaceId, ownerId: who.id, period: prevQuarter, activatedAt: prevStart, ...data })
+        .returning();
+      if (krs.length) {
+        await tx.insert(s.keyResult).values(
+          krs.map(([title, startValue, targetValue, currentValue, unit], i) => ({
+            objectiveId: row.id,
+            title,
+            startValue,
+            targetValue,
+            currentValue,
+            unit,
+            createdAt: new Date(prevStart.getTime() + i),
+          })),
+        );
+      }
+      return row.id;
+    };
+    const closed = { status: "closed", closedAt: prevEnd };
+    const waitGoal = await lastQuarterGoal({
+      ...closed,
+      title: "Cut the wait for a repair to two days",
+      owner: ama,
+      teamId: workshop.id,
+      horizon: "core",
+      finalScore: 0.6,
+      reviewWhatHappened: "The average wait fell from 3.5 to 2.4 days. Same-day repairs reached 52%, short of the 60% we promised.",
+      reviewWhy: "E-bike motor parts took two weeks to arrive for most of the quarter, and one mechanic was off for a month.",
+      reviewNextTime: "Order the common motor parts a month ahead and train a second mechanic on motors.",
+      krs: [
+        ["Average wait for a repair", 3.5, 2, 2.4, "days"],
+        // Lowered from 60% halfway through the quarter.
+        ["Repairs finished the same day", 45, 55, 52, "%"],
+      ],
+    });
+    const pilotGoal = await lastQuarterGoal({
+      ...closed,
+      title: "Design and test the service plan",
+      owner: leo,
+      teamId: growth.id,
+      kind: "stretch",
+      horizon: "emerging",
+      finalScore: 0.8,
+      reviewWhatHappened: "34 riders tried the pilot and 55% said they would pay the full price.",
+      reviewWhy: "Pilot riders brought friends, so we had more testers than planned.",
+      reviewNextTime: "Launch at full price with no discount, and lean on referrals.",
+      krs: [
+        ["Riders who tried the pilot", 0, 30, 34, "riders"],
+        ["Pilot riders who would pay full price", 0, 60, 55, "%"],
+      ],
+    });
+    const managerGoal = await lastQuarterGoal({
+      title: "Hire a workshop manager",
+      status: "parked",
+      parkedReason: "Ama stepped up to lead the workshop, so we will hire mechanics instead.",
+      parkedAt: new Date(prevStart.getTime() + 40 * DAY),
+      krs: [["Workshop manager hired", 0, 1, 0, null]],
+    });
+    const wholesalerGoal = await lastQuarterGoal({
+      ...closed,
+      title: "Move to one parts wholesaler",
+      owner: ama,
+      teamId: workshop.id,
+      horizon: "core",
+      addedReason: "Ordering from four suppliers was eating hours every week.",
+      finalScore: 1,
+      reviewWhatHappened: "Done in five weeks. Parts are about 8% cheaper and we place one order a week.",
+      krs: [["Parts ordered through one wholesaler", 0, 100, 100, "%"]],
+    });
+
+    // Snapshots are written out by hand here, in the shape src/lib/strategy-history.ts reads.
+    const names = { [me.id]: me.name, [ama.id]: ama.name, [leo.id]: leo.name };
+    const teamNames = { [workshop.id]: workshop.name, [growth.id]: growth.name };
+    const goalRows = await tx.select().from(s.objective).where(eq(s.objective.workspaceId, workspaceId));
+    const krRows = await tx.select().from(s.keyResult);
+    const snapGoal = (id, over = {}, krOver = {}) => {
+      const o = goalRows.find((g) => g.id === id);
+      return {
+        id: o.id,
+        title: o.title,
+        level: o.level,
+        period: o.period,
+        status: o.status,
+        kind: o.kind,
+        horizon: o.horizon,
+        owner: names[o.ownerId] ?? null,
+        team: o.teamId ? teamNames[o.teamId] : null,
+        parentId: o.parentId,
+        choiceId: o.choiceId,
+        isTopPriority: o.isTopPriority,
+        finalScore: o.finalScore,
+        reviewWhatHappened: o.reviewWhatHappened,
+        reviewWhy: o.reviewWhy,
+        reviewNextTime: o.reviewNextTime,
+        keyResults: krRows
+          .filter((k) => k.objectiveId === o.id)
+          .sort((a, b) => a.createdAt - b.createdAt)
+          .map((k) => ({
+            id: k.id,
+            title: k.title,
+            startValue: k.startValue,
+            targetValue: k.targetValue,
+            currentValue: k.currentValue,
+            unit: k.unit,
+            ...krOver[k.title],
+          })),
+        ...over,
+      };
+    };
+    const asPlanned = { status: "active", finalScore: null, reviewWhatHappened: null, reviewWhy: null, reviewNextTime: null };
+    const startedAt = (id) =>
+      Object.fromEntries(krRows.filter((k) => k.objectiveId === id).map((k) => [k.title, { currentValue: k.startValue }]));
+    const valuesNow = (await tx.select().from(s.coreValue).where(eq(s.coreValue.workspaceId, workspaceId)))
+      .sort((a, b) => a.position - b.position)
+      .map((v) => ({ name: v.name, behaviours: v.behaviours }));
+    const [strategyNow] = await tx.select().from(s.strategy).where(eq(s.strategy.workspaceId, workspaceId));
+    const elementsNow = (await tx.select().from(s.strategyElement).where(eq(s.strategyElement.workspaceId, workspaceId)))
+      .sort((a, b) => a.position - b.position)
+      .map((e) => ({ id: e.id, kind: e.kind, text: e.text }));
+    const identityNow = {
+      purpose: "Get more people riding bikes every day.",
+      longTermGoal: "One in ten trips in our three cities made by bike.",
+      longTermYear: year + 10,
+      vividDescription:
+        "Commuters drop their bike off on the way to work and pick it up fixed on the way home. Our workshops are the first place people think of when anything goes wrong.",
+    };
+    const strategyFields = (over = {}) => ({
+      diagnosis: strategyNow.diagnosis,
+      crux: strategyNow.crux,
+      guidingPolicy: strategyNow.guidingPolicy,
+      aspiration: strategyNow.aspiration,
+      economicEngine: strategyNow.economicEngine,
+      economicEngineWhy: strategyNow.economicEngineWhy,
+      ...over,
+    });
+    const mix = { core: 70, emerging: 20, options: 10 };
+    const prevYear = prevQuarter.slice(0, 4);
+    const annualThen = prevYear === String(year) ? [serviceGoal, capacityGoal] : [];
+    const snapshot = (periods, data) => JSON.stringify({ version: 1, periods, identity: identityNow, values: valuesNow, horizonTarget: mix, notDoing: [], ...data });
+    const notDoingItem = (id) => {
+      const o = goalRows.find((g) => g.id === id);
+      return { id: o.id, title: o.title, period: o.period, reason: o.parkedReason };
+    };
+    const lastPeriods = prevYear === prevQuarter ? [prevQuarter] : [prevYear, prevQuarter];
+    const byKind = (...kinds) => elementsNow.filter((e) => kinds.includes(e.kind));
+
+    await tx.insert(s.strategySnapshot).values([
+      {
+        workspaceId,
+        label: `Plan for ${prevQuarter}`,
+        note: "Agreed at the quarterly planning day.",
+        kind: "manual",
+        createdById: me.id,
+        createdAt: new Date(prevStart.getTime() + 2 * DAY + 10 * 3_600_000),
+        content: snapshot(lastPeriods, {
+          values: valuesNow.slice(0, 2),
+          strategy: strategyFields({
+            diagnosis: "New-bike sales are flat and margins on them are thin. Riders wait three days on average for a repair.",
+            guidingPolicy: "Grow through repairs and service rather than new-bike sales.",
+          }),
+          elements: [
+            ...byKind("where_to_play").slice(0, 1),
+            { id: randomUUID(), kind: "where_to_play", text: "Families buying their first bike" },
+            ...byKind("how_to_win").slice(0, 1),
+            ...byKind("capability"),
+            { id: randomUUID(), kind: "coherent_action", text: "Hire a workshop manager" },
+            ...byKind("coherent_action").slice(1),
+            ...byKind("momentum_step"),
+          ],
+          objectives: [
+            ...annualThen.map((id) => snapGoal(id)),
+            snapGoal(waitGoal, asPlanned, {
+              "Average wait for a repair": { currentValue: 3.5 },
+              "Repairs finished the same day": { targetValue: 60, currentValue: 45 },
+            }),
+            snapGoal(pilotGoal, asPlanned, startedAt(pilotGoal)),
+            snapGoal(managerGoal, asPlanned, startedAt(managerGoal)),
+          ],
+        }),
+      },
+      {
+        workspaceId,
+        label: `End of ${prevQuarter}`,
+        note: "Saved automatically when the last objective of the period was closed.",
+        kind: "period_close",
+        period: prevQuarter,
+        createdById: ama.id,
+        createdAt: prevEnd,
+        content: snapshot(lastPeriods, {
+          strategy: strategyFields(),
+          elements: elementsNow,
+          notDoing: [notDoingItem(managerGoal)],
+          objectives: [...annualThen.map((id) => snapGoal(id)), snapGoal(waitGoal), snapGoal(pilotGoal), snapGoal(wholesalerGoal)],
+        }),
+      },
+      {
+        workspaceId,
+        label: `Plan for ${quarter}`,
+        note: "Set at the planning day. The second workshop is the big bet.",
+        kind: "manual",
+        createdById: me.id,
+        createdAt: new Date(quarterStart.getTime() + 3 * DAY + 11 * 3_600_000),
+        content: snapshot([String(year), quarter], {
+          strategy: strategyFields({ crux: "Workshop capacity limits growth." }),
+          elements: elementsNow,
+          notDoing: [notDoingItem(managerGoal)],
+          objectives: [
+            snapGoal(serviceGoal),
+            snapGoal(capacityGoal),
+            snapGoal(fast, {}, startedAt(fast)),
+            snapGoal(launch, {}, { ...startedAt(launch), "Service-plan members": { targetValue: 250, currentValue: 0 } }),
+            snapGoal(second, { owner: leo.name }, startedAt(second)),
+          ],
+        }),
+      },
+    ]);
   });
 
   console.log(`Seeded the Brightwater Bikes demo into ${email}'s workspace.`);

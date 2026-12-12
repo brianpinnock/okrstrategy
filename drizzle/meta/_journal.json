@@ -43,6 +43,13 @@
       "when": 1797009790862,
       "tag": "0005_issues",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797051171340,
+      "tag": "0006_strategy_history",
+      "breakpoints": true
     }
   ]
 }

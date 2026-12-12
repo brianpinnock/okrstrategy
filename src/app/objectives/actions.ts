@@ -10,6 +10,7 @@ import { checkinBriefInput, rawCheckinBriefSchema, resolveCheckinBrief } from "@
 import { briefObjectives, checkinFingerprint, saveCheckinBrief } from "@/lib/checkin-brief-data";
 import { draftOkr, grokEnabled, reviewOkr, writeCheckinBrief, type OkrDraft, type OkrReview } from "@/lib/grok";
 import { DEFAULT_MIX, parseHorizon, validateMix } from "@/lib/horizon";
+import { snapshotIfPeriodClosed } from "@/lib/history-data";
 import * as okr from "@/lib/okr";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { currentPeriod } from "@/lib/progress";
@@ -289,6 +290,8 @@ export async function closeObjectiveAction(_prev: FormState, formData: FormData)
     finalScore: Math.round(data.finalScore * 10) / 10,
   });
   if (!ok) return { error: "Only active objectives can be closed" };
+  // Closing the last open objective of a period saves a version of the strategy as it ended.
+  if (await snapshotIfPeriodClosed(user, objectiveId)) revalidatePath("/strategy/history");
   refresh(objectiveId);
   revalidatePath("/review");
   return { savedAt: Date.now() };

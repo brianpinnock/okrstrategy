@@ -167,3 +167,36 @@ describe("objectiveStatus", () => {
     expect(s.reasons).toContain("no check-in for 20 days");
   });
 });
+
+describe("checkinBriefInput forecasts", () => {
+  const steady = objective({
+    keyResults: [
+      {
+        title: "Sign new clients",
+        startValue: 0,
+        targetValue: 10,
+        currentValue: 6,
+        unit: "clients",
+        checkIns: [6, 5, 4, 3, 2].map((value, i) => ({
+          value,
+          confidence: 7,
+          note: null,
+          createdAt: new Date(Date.UTC(2026, 11, 11 - i * 7, 9)),
+        })),
+      },
+      { ...objective().keyResults[0], title: "Thin" },
+    ],
+  });
+
+  it("adds the app's forecast for each key result, and says when data is thin", () => {
+    const { prompt } = checkinBriefInput([steady], "2026-Q4", "Sales", new Date("2026-12-12T12:00:00"));
+    expect(prompt).toMatch(
+      /Forecast by key result \(from the app, trend of check-ins\): KR1 projected 8.9 clients by 31 Dec \(likely range [\d.]+ clients to [\d.]+ clients\), \d+% chance of hitting the target; KR2 not enough check-ins to forecast \(2 of 3\)/,
+    );
+  });
+
+  it("keeps forecasts out of the fingerprint", () => {
+    const a = checkinBriefInput([steady], "2026-Q4", "Sales", new Date("2026-12-12"));
+    expect(a.fingerprintSource).not.toContain("Forecast");
+  });
+});

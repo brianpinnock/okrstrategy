@@ -11,8 +11,12 @@ import {
   needsAttention,
   nextRank,
   parseLinkKey,
+  lowChanceWords,
+  reasonWeight,
   sortIssues,
 } from "./meeting";
+import { expectedProgress } from "./checkin-brief";
+import { LOW_CHANCE, forecastKeyResult } from "./forecast";
 
 // Thursday 10 December 2026; that week's Monday is 7 December.
 const today = new Date(2026, 11, 10, 12);
@@ -254,5 +258,52 @@ describe("meetingBriefInput", () => {
     expect(text).toContain('Objective "Grow": 50% progress; At risk – behind pace by 12 points');
     expect(text).toContain('KPI "Churn": KPI off target [already on the issues list]');
     expect(text).toContain("1. Hire faster");
+  });
+});
+
+describe("needsAttention with forecasts", () => {
+  const weekly = (values: number[]) =>
+    values.map((value, i) => ({ value, confidence: 7, createdAt: new Date(thisWeek.getTime() - (values.length - 1 - i) * 7 * 86_400_000) }));
+  const withForecast = (values: number[], kind: "committed" | "stretch" = "committed") => {
+    const checkIns = weekly(values);
+    return {
+      id: "k1",
+      title: "Repairs finished the same day",
+      checkIns: [...checkIns].reverse(),
+      forecast: forecastKeyResult({
+        startValue: 52,
+        targetValue: 80,
+        checkIns,
+        period: "2026-Q4",
+        successFraction: expectedProgress(kind, 1),
+      }),
+    };
+  };
+  const input = (kr: ReturnType<typeof withForecast>): AttentionInput => ({
+    ...empty,
+    objectives: [{ id: "o1", title: "Fix bikes fast", status: { tone: "on_track", reasons: [] }, keyResults: [kr] }],
+  });
+
+  it(`flags a key result whose chance of success is under ${LOW_CHANCE * 100}%`, () => {
+    const [item] = needsAttention(input(withForecast([55, 58, 61, 60, 63, 59, 57])), today);
+    expect(item.reasons.map((r) => r.reason)).toEqual(["low_chance"]);
+    expect(item.reasons[0].words).toMatch(/^Only a \d+% chance of hitting the target at this pace$/);
+    expect(item.weight).toBe(reasonWeight.low_chance);
+  });
+
+  it("leaves a key result that is likely to succeed alone", () => {
+    expect(needsAttention(input(withForecast([55, 60, 65, 70, 74, 78])), today)).toEqual([]);
+  });
+
+  it("judges a stretch goal by its 70% mark", () => {
+    // 52 to 80: the 70% mark is 71.6, within reach; the full target is not.
+    const kr = withForecast([55, 58, 61, 64, 66, 68], "stretch");
+    expect(kr.forecast.status === "ok" && kr.forecast.chance).toBeLessThan(LOW_CHANCE);
+    expect(needsAttention(input(kr), today)).toEqual([]);
+  });
+
+  it("says nothing without a forecast", () => {
+    expect(lowChanceWords(undefined)).toBeNull();
+    expect(lowChanceWords({ status: "not_enough_data", checkIns: 2, sentence: "" })).toBeNull();
   });
 });

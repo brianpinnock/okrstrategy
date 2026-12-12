@@ -3,6 +3,7 @@ import { confidenceSignal } from "./confidence";
 import { dateCode } from "./kpi";
 import { swapRefs } from "./kpi-brief";
 import { formatPercent, keyResultProgress, objectiveProgress } from "./progress";
+import { forecastFacts, forecastKeyResult } from "./forecast";
 
 /**
  * The check-in brief: Grok's short read of how a team's objectives are going
@@ -168,6 +169,7 @@ export function checkinBriefInput(
     ];
     let lastCheckIn: Date | null = null;
     const krPace: string[] = [];
+    const krForecast: string[] = [];
     o.keyResults.forEach((kr, j) => {
       const history = kr.checkIns.slice(0, CHECKIN_BRIEF_CHECKINS).reverse();
       lines.push(
@@ -181,6 +183,15 @@ export function checkinBriefInput(
       if (elapsed !== null && kr.checkIns.length > 0) {
         krPace.push(`KR${j + 1} ${paceWords(keyResultProgress(kr) - expectedProgress(o.kind, elapsed))}`);
       }
+      const forecast = forecastKeyResult({
+        startValue: kr.startValue,
+        targetValue: kr.targetValue,
+        unit: kr.unit,
+        checkIns: kr.checkIns,
+        period,
+        successFraction: expectedProgress(o.kind, 1),
+      });
+      krForecast.push(`KR${j + 1} ${forecastFacts(forecast, kr.unit)}`);
       const notes = kr.checkIns
         .filter((c) => c.note && c.note.trim())
         .slice(0, 3)
@@ -198,6 +209,7 @@ export function checkinBriefInput(
       [
         last ? `  Last check-in: ${Math.floor((today.getTime() - last.getTime()) / DAY)} days ago` : "  No check-ins yet",
         ...(krPace.length ? [`  Pace by key result: ${krPace.join("; ")}`] : []),
+        ...(krForecast.length ? [`  Forecast by key result (from the app, trend of check-ins): ${krForecast.join("; ")}`] : []),
         `  Status (from the app, final): ${checkinToneLabel[status.tone]} – ${status.reasons.join("; ")}`,
       ].join("\n"),
     );

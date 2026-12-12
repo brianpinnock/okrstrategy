@@ -5,6 +5,7 @@ import { type KpiStatus, statusLabel as kpiStatusLabel } from "./kpi";
 import { formatPercent } from "./progress";
 import { type RiskStatus, riskLevel, riskScore } from "./risk";
 import { needsCheckIn } from "./week";
+import { type Forecast, LOW_CHANCE, chancePercent } from "./forecast";
 
 /**
  * The weekly team meeting: an agenda built from the team's own data, plus a
@@ -131,7 +132,8 @@ export type AttentionReason =
   | "kpi_off_target"
   | "low_confidence"
   | "falling_confidence"
-  | "no_checkin";
+  | "no_checkin"
+  | "low_chance";
 
 /** Lower is more urgent. */
 export const reasonWeight: Record<AttentionReason, number> = {
@@ -142,6 +144,7 @@ export const reasonWeight: Record<AttentionReason, number> = {
   objective_at_risk: 3,
   falling_confidence: 3,
   no_checkin: 4,
+  low_chance: 2,
 };
 
 export type AttentionItem = {
@@ -167,6 +170,8 @@ export type AttentionInput = {
       title: string;
       /** Newest first. */
       checkIns: { confidence: number; createdAt: Date }[];
+      /** The app's forecast, to flag key results unlikely to succeed. */
+      forecast?: Forecast;
     }[];
   }[];
   kpis: { id: string; name: string; status: KpiStatus }[];
@@ -229,6 +234,8 @@ export function needsAttention(input: AttentionInput, today = new Date()): Atten
           words: `Confidence fell by ${plural(-signal.change!, "point")} to ${signal.latest}/10`,
         });
       }
+      const chance = lowChanceWords(kr.forecast);
+      if (chance) reasons.push({ reason: "low_chance", words: chance });
       if (needsCheckIn(kr.checkIns[0]?.createdAt, today)) {
         reasons.push({
           reason: "no_checkin",
@@ -378,3 +385,17 @@ export function parseStoredMeetingBrief(content: string | null): MeetingBrief | 
 export type IssueStatus = "open" | "solved";
 
 export const issueStatusLabel: Record<IssueStatus, string> = { open: "Open", solved: "Solved" };
+
+/**
+ * "Only a 12% chance of hitting the target" when a key result's forecast
+ * gives it less than LOW_CHANCE of success and time is left; otherwise null.
+ * For a stretch goal success is its 70% mark, not the full target.
+ */
+export function lowChanceWords(forecast: Forecast | undefined): string | null {
+  if (forecast?.status !== "ok" || forecast.weeksLeft === 0 || forecast.successChance >= LOW_CHANCE) return null;
+  const of =
+    forecast.successFraction === 1
+      ? "hitting the target"
+      : `reaching ${Math.round(forecast.successFraction * 100)}% of the target (success for a stretch goal)`;
+  return `Only a ${chancePercent(forecast.successChance)} chance of ${of} at this pace`;
+}

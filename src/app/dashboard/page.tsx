@@ -610,11 +610,17 @@ function WeakestChance({
     return <span className="text-sm text-muted-foreground">Forecast: too few check-ins yet</span>;
   }
   const kr = keyResults[weakest.index];
+  const unforecast = keyResults.filter((k) => forecasts.get(k.id)?.status !== "ok").length;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       <span className="text-muted-foreground">{keyResults.length > 1 ? "Least likely:" : "Forecast:"}</span>
       <ChanceBadge forecast={forecasts.get(kr.id)} />
       {keyResults.length > 1 && <span className="min-w-0 break-words">{kr.title}</span>}
+      {unforecast > 0 && (
+        <span className="text-muted-foreground">
+          ({unforecast} more {unforecast === 1 ? "has" : "have"} too few check-ins to forecast)
+        </span>
+      )}
     </span>
   );
 }

@@ -24,6 +24,7 @@ import { currentPeriod, formatPercent } from "@/lib/progress";
 import { requireCurrent } from "@/lib/session";
 import { myTeamIds, teamOptions } from "@/lib/team-data";
 import { parseTeamScope, scopeTeamId } from "@/lib/teams";
+import { LOW_CHANCE, chancePercent } from "@/lib/forecast";
 import { ACTION_LIMIT, isoWeek, shiftWeek, weekLabel } from "@/lib/week";
 
 export const metadata: Metadata = { title: "Weekly meeting" };
@@ -251,7 +252,7 @@ async function Meeting({ searchParams }: { searchParams: Promise<Record<string, 
       <Step
         n={3}
         title="Needs attention"
-        hint="Key results with no check-in since Monday or with low or falling confidence, high risks, and anything off track. Add what needs a decision to the issues."
+        hint={`Key results with no check-in since Monday, with low or falling confidence or with less than a ${chancePercent(LOW_CHANCE)} chance of success; high risks; and anything off track. Add what needs a decision to the issues.`}
       >
         {a.attention.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing needs attention this week.</p>

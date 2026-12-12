@@ -381,7 +381,7 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
                 {withUnit(kr.targetValue, kr.unit)}
               </p>
             </CardHeader>
-            <CardContent className="grid gap-4">
+            <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
               <ProgressBar value={keyResultProgress(kr)} label={`Progress on ${kr.title}`} />
               {(isActive || kr.checkIns.length > 0) && (
                 <ForecastChart
@@ -397,13 +397,13 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
               {kr.checkIns.length > 0 && (
                 <ul className="grid gap-1 border-t pt-3 text-sm">
                   {kr.checkIns.map((c) => (
-                    <li key={c.id} className="flex gap-3">
+                    <li key={c.id} className="flex min-w-0 gap-3">
                       <span className="w-14 shrink-0 text-muted-foreground">
                         {date.format(c.createdAt)}
                       </span>
                       <span className="tabular-nums">{withUnit(c.value, kr.unit)}</span>
                       <span className="text-muted-foreground">confidence {c.confidence}/10</span>
-                      {c.note && <span className="truncate">{c.note}</span>}
+                      {c.note && <span className="min-w-0 truncate">{c.note}</span>}
                     </li>
                   ))}
                 </ul>

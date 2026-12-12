@@ -99,13 +99,13 @@ export function ForecastChart({
   const targetLabelBelow = ty < PAD.top + 12;
 
   return (
-    <figure className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-start">
-      <div className="grid gap-2">
+    <figure className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:items-start">
+      <div className="grid min-w-0 gap-2">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           aria-label={`Forecast chart for ${title}. ${f.sentence}`}
-          className="h-auto w-full overflow-visible text-foreground"
+          className="h-auto w-full min-w-0 max-w-full overflow-visible text-foreground"
         >
           {f.weeksLeft > 0 && (
             <polygon points={band} className="fill-sky-500/20 dark:fill-sky-400/25" />

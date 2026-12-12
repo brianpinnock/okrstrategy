@@ -340,7 +340,8 @@ Rules:
 - List objectives from the most worrying to the least.
 - The references (O1, O2) are only for the ref fields. In headline, notes and suggestions, name objectives and key results by their wording, never by reference or number.
 - Suggestions are concrete next steps or questions for the meeting, at most 3.
-- Plain English, short sentences, no jargon, no exclamation marks.`;
+- Plain English, short sentences, no jargon, no exclamation marks.
+- A "Forecast by key result" line gives each key result's projected end value, likely range and chance of hitting the target, worked out by the app from the trend of its check-ins. You may quote these figures; never work out a forecast of your own. A forecast never changes the app's status.`;
 
 export async function writeCheckinBrief(input: string): Promise<unknown> {
   const apiKey = process.env.XAI_API_KEY;

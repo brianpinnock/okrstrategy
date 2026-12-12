@@ -3,7 +3,8 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { action, checkIn, issue, keyResult, kpi, kpiReading, meeting, member, objective, risk, teamMember, user } from "@/db/schema";
-import { objectiveStatus, quarterElapsed } from "@/lib/checkin-brief";
+import { expectedProgress, objectiveStatus, quarterElapsed } from "@/lib/checkin-brief";
+import { forecastKeyResult } from "@/lib/forecast";
 import { byStatus, summarise } from "@/lib/kpi-view";
 import { issueLink, needsAttention } from "@/lib/meeting";
 import { objectiveProgress } from "@/lib/progress";
@@ -135,7 +136,19 @@ export async function agenda(s: Scope, teamId: string | null, week: string, peri
         id: o.id,
         title: o.title,
         status: o.status,
-        keyResults: o.keyResults.map((kr) => ({ id: kr.id, title: kr.title, checkIns: kr.checkIns })),
+        keyResults: o.keyResults.map((kr) => ({
+          id: kr.id,
+          title: kr.title,
+          checkIns: kr.checkIns,
+          forecast: forecastKeyResult({
+            startValue: kr.startValue,
+            targetValue: kr.targetValue,
+            unit: kr.unit,
+            checkIns: kr.checkIns,
+            period,
+            successFraction: expectedProgress(o.kind, 1),
+          }),
+        })),
       })),
       kpis: kpis.map((k) => ({ id: k.id, name: k.name, status: k.summary.status })),
       risks: risks.map((r) => ({ ...r, objectiveTitle: r.objective?.title ?? null })),

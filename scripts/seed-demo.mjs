@@ -234,11 +234,12 @@ try {
       { title: "Members who cancel in their first month", start: 10, target: 3, unit: "%", by: leo, history: [[9, 6], [7, 6], [6, 7], [5, 7], [4.5, 8]] },
     ]);
 
-    // Left without a horizon, so there is one to tag.
+    // Left without a horizon, so there is one to tag. Its second key result has only two
+    // check-ins, so it shows the "too few check-ins to forecast" state.
     const second = await goal({ title: "Open the second workshop", period: quarter, owner: me, parentId: capacityGoal, isTopPriority: true });
     await keyResults(second, [
-      { title: "Fit-out complete", start: 0, target: 100, unit: "%", history: [[10, 8], [25, 8], [40, 7], [55, 7], [70, 7], [80, 7]] },
-      { title: "Mechanics hired and trained", start: 0, target: 4, unit: "mechanics", history: [[0, 6], [1, 6], [1, 5], [2, 5], [2, 4, "Hard to find e-bike certified mechanics"]] },
+      { title: "Fit-out complete", start: 0, target: 100, unit: "%", history: [[30, 8], [46, 8], [58, 7], [68, 7], [75, 7], [80, 7]] },
+      { title: "Mechanics hired and trained", start: 0, target: 4, unit: "mechanics", history: [[1, 5], [2, 4, "Hard to find e-bike certified mechanics"]] },
     ]);
 
     await tx.insert(s.objective).values([

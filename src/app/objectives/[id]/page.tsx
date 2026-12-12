@@ -31,6 +31,8 @@ import { RiskLevelBadge, RiskStatusBadge } from "@/components/risk";
 import { premortemsForObjective, risksForObjective } from "@/lib/risk-data";
 import { decisionsForObjective } from "@/lib/decision-data";
 import { decisionCode } from "@/lib/decision";
+import { ForecastChart } from "@/components/forecast";
+import { forecastsForObjectives } from "@/lib/forecast-data";
 import { DecisionStatusBadge } from "@/components/decision";
 import { sortRisks } from "@/lib/risk";
 import { setObjectiveKpiAction } from "@/app/kpis/actions";
@@ -96,12 +98,13 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
     objective.level === "annual" ? strategyChoiceOptions(user) : [],
     objective.status === "closed" ? [] : kpiOptions(user),
   ]);
-  const [members, teams, risks, premortems, decisions] = await Promise.all([
+  const [members, teams, risks, premortems, decisions, forecasts] = await Promise.all([
     memberOptions(user.workspaceId),
     teamOptions(user.workspaceId),
     risksForObjective(user, objective.id),
     premortemsForObjective(user, objective.id),
     decisionsForObjective(user, objective.id),
+    forecastsForObjectives(user, [objective.id]),
   ]);
   const score = candidateScore(objective);
   const stored =
@@ -378,19 +381,29 @@ async function ObjectiveDetail({ params }: { params: Promise<{ id: string }> }) 
                 {withUnit(kr.targetValue, kr.unit)}
               </p>
             </CardHeader>
-            <CardContent className="grid gap-4">
+            <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
               <ProgressBar value={keyResultProgress(kr)} label={`Progress on ${kr.title}`} />
+              {(isActive || kr.checkIns.length > 0) && (
+                <ForecastChart
+                  forecast={forecasts.get(kr.id)}
+                  period={objective.period}
+                  startValue={kr.startValue}
+                  targetValue={kr.targetValue}
+                  unit={kr.unit}
+                  title={kr.title}
+                />
+              )}
               {isActive && <CheckInForm keyResultId={kr.id} currentValue={kr.currentValue} />}
               {kr.checkIns.length > 0 && (
                 <ul className="grid gap-1 border-t pt-3 text-sm">
                   {kr.checkIns.map((c) => (
-                    <li key={c.id} className="flex gap-3">
+                    <li key={c.id} className="flex min-w-0 gap-3">
                       <span className="w-14 shrink-0 text-muted-foreground">
                         {date.format(c.createdAt)}
                       </span>
                       <span className="tabular-nums">{withUnit(c.value, kr.unit)}</span>
                       <span className="text-muted-foreground">confidence {c.confidence}/10</span>
-                      {c.note && <span className="truncate">{c.note}</span>}
+                      {c.note && <span className="min-w-0 truncate">{c.note}</span>}
                     </li>
                   ))}
                 </ul>

@@ -37,6 +37,9 @@ import { listDecisions } from "@/lib/decision-data";
 import { TripwireBadge } from "@/components/assumption";
 import { assumptionAlerts, describeTripwire, sortAssumptions } from "@/lib/assumption";
 import { latestReading, listAssumptions } from "@/lib/assumption-data";
+import { ChanceBadge } from "@/components/forecast";
+import { type Forecast, weakestForecast } from "@/lib/forecast";
+import { forecastsForObjectives } from "@/lib/forecast-data";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -104,7 +107,15 @@ async function CheckinBriefSection({ scope, teamId, period }: { scope: Scope; te
 
 type ActiveObjective = Awaited<ReturnType<typeof listObjectives>>[number];
 
-function ObjectiveRow({ o, showOwner }: { o: ActiveObjective; showOwner: boolean }) {
+function ObjectiveRow({
+  o,
+  showOwner,
+  forecasts,
+}: {
+  o: ActiveObjective;
+  showOwner: boolean;
+  forecasts: Map<string, Forecast>;
+}) {
   const signal = worstSignal(
     o.keyResults.map((kr) => confidenceSignal([...kr.checkIns].reverse().map((c) => c.confidence))),
   );
@@ -127,6 +138,7 @@ function ObjectiveRow({ o, showOwner }: { o: ActiveObjective; showOwner: boolean
         </span>
       )}
       <ProgressBar value={objectiveProgress(o.keyResults)} label={`Progress on ${o.title}`} />
+      <WeakestChance keyResults={o.keyResults} forecasts={forecasts} />
       <span className="text-sm text-muted-foreground">
         {o.keyResults.length} key result{o.keyResults.length === 1 ? "" : "s"}
         {showOwner && ` · ${o.owner.name}`}
@@ -194,6 +206,7 @@ async function Focus({
   const top = thisQuarter.find((o) => o.isTopPriority);
   const rest = thisQuarter.filter((o) => o !== top);
   const over = thisQuarter.length > OBJECTIVE_LIMIT;
+  const forecasts = await forecastsForObjectives(user, quarterly.map((o) => o.id));
 
   return (
     <>
@@ -224,6 +237,7 @@ async function Focus({
           </span>
           <span className="text-xl font-semibold">{top.title}</span>
           <ProgressBar value={objectiveProgress(top.keyResults)} label={`Progress on ${top.title}`} />
+          <WeakestChance keyResults={top.keyResults} forecasts={forecasts} />
         </Link>
       ) : (
         thisQuarter.length > 0 && (
@@ -320,7 +334,7 @@ async function Focus({
         <ul className="grid gap-3">
           {rest.map((o) => (
             <li key={o.id}>
-              <ObjectiveRow o={o} showOwner={showOwner} />
+              <ObjectiveRow o={o} showOwner={showOwner} forecasts={forecasts} />
             </li>
           ))}
         </ul>
@@ -338,7 +352,7 @@ async function Focus({
           <ul className="grid gap-3">
             {otherQuarters.map((o) => (
               <li key={o.id}>
-                <ObjectiveRow o={o} showOwner={showOwner} />
+                <ObjectiveRow o={o} showOwner={showOwner} forecasts={forecasts} />
               </li>
             ))}
           </ul>
@@ -579,5 +593,34 @@ function DecisionPanel({ decisions }: { decisions: Awaited<ReturnType<typeof lis
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The key result least likely to succeed, with its chance, so a list shows where an objective is weakest. */
+function WeakestChance({
+  keyResults,
+  forecasts,
+}: {
+  keyResults: { id: string; title: string }[];
+  forecasts: Map<string, Forecast>;
+}) {
+  if (keyResults.length === 0) return null;
+  const weakest = weakestForecast(keyResults.map((kr) => forecasts.get(kr.id)));
+  if (!weakest) {
+    return <span className="text-sm text-muted-foreground">Forecast: too few check-ins yet</span>;
+  }
+  const kr = keyResults[weakest.index];
+  const unforecast = keyResults.filter((k) => forecasts.get(k.id)?.status !== "ok").length;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      <span className="text-muted-foreground">{keyResults.length > 1 ? "Least likely:" : "Forecast:"}</span>
+      <ChanceBadge forecast={forecasts.get(kr.id)} />
+      {keyResults.length > 1 && <span className="min-w-0 break-words">{kr.title}</span>}
+      {unforecast > 0 && (
+        <span className="text-muted-foreground">
+          ({unforecast} more {unforecast === 1 ? "has" : "have"} too few check-ins to forecast)
+        </span>
+      )}
+    </span>
   );
 }

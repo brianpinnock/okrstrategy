@@ -954,3 +954,35 @@ export const issueRelations = relations(issue, ({ one }) => ({
   owner: one(user, { fields: [issue.ownerId], references: [user.id], relationName: "issueOwner" }),
   meeting: one(meeting, { fields: [issue.meetingId], references: [meeting.id] }),
 }));
+
+/* ---------- Strategy history ---------- */
+
+export const snapshotKinds = ["manual", "period_close"] as const;
+
+/**
+ * A frozen copy of the strategy as it stood on a day: purpose, values, the
+ * strategy core and its choices, the horizon mix, the not-doing list, and the
+ * period's goals with their key results. Saved by hand, or automatically when
+ * the last objective of a period is closed. Never edited after it is saved.
+ */
+export const strategySnapshot = pgTable(
+  "strategy_snapshot",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    label: text("label").notNull(),
+    note: text("note"),
+    kind: text("kind", { enum: snapshotKinds }).notNull().default("manual"),
+    /** For an automatic snapshot, the period whose close saved it. */
+    period: text("period"),
+    /** The snapshot as versioned JSON (see src/lib/strategy-history.ts). */
+    content: text("content").notNull(),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("strategy_snapshot_workspace_created_idx").on(t.workspaceId, t.createdAt)],
+);
+
+export const strategySnapshotRelations = relations(strategySnapshot, ({ one }) => ({
+  createdBy: one(user, { fields: [strategySnapshot.createdById], references: [user.id] }),
+}));

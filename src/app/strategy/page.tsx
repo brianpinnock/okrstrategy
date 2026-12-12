@@ -5,6 +5,7 @@ import { Star, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/components/progress-bar";
+import { SaveVersionForm } from "@/components/history-forms";
 import { openAssumptionCounts } from "@/lib/assumption-data";
 import { buildCascade, currentYear } from "@/lib/cascade";
 import { HorizonBadge, VerdictLine } from "@/components/horizon";
@@ -40,8 +41,20 @@ export default function StrategyPage() {
           <Link href="/strategy/core" className={buttonVariants({ variant: "outline" })}>
             Edit strategy
           </Link>
+          <Link href="/strategy/history" className={buttonVariants({ variant: "outline" })}>
+            History
+          </Link>
         </div>
       </div>
+      <details className="group rounded-xl border bg-background px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Save a version
+          <span className="font-normal text-muted-foreground"> — keep a dated copy of the strategy as it stands today</span>
+        </summary>
+        <div className="mt-3 max-w-xl">
+          <SaveVersionForm />
+        </div>
+      </details>
       <Suspense fallback={<p className="text-muted-foreground">Loading strategy…</p>}>
         <Cascade />
       </Suspense>

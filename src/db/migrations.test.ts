@@ -84,10 +84,20 @@ describe("migrations", () => {
     expect(kept.status).toBe("open");
     expect(kept.confidence).toBe("untested");
 
+    // A strategy version outlives the person who saved it, and goes with its workspace.
+    await db.insert(schema.user).values({ id: "u2", name: "Lee", email: "lee@example.test" });
+    await db.insert(schema.strategySnapshot).values({ id: "s1", workspaceId: "w1", label: "Plan", content: "{\"version\":1}", createdById: "u2" });
+    await db.delete(schema.user).where(sql`id = 'u2'`);
+    const [version] = await db.select().from(schema.strategySnapshot);
+    expect(version.createdById).toBeNull();
+    expect(version.kind).toBe("manual");
+
     // Deleting the workspace removes its goals.
     await db.delete(schema.workspace);
     const left = await db.execute(sql`select count(*)::int as n from objective`);
     expect(left.rows[0]).toEqual({ n: 0 });
+    const versionsLeft = await db.execute(sql`select count(*)::int as n from strategy_snapshot`);
+    expect(versionsLeft.rows[0]).toEqual({ n: 0 });
     await client.close();
   }, 30_000);
 });

@@ -13,11 +13,15 @@
     "db:migrate": "node scripts/migrate.mjs",
     "setup": "node -e \"require('fs').existsSync('.env.local')||require('fs').copyFileSync('.env.example','.env.local')\"",
     "db:import-sqlite": "node scripts/import-sqlite.mjs",
-    "db:seed-demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo.mjs"
+    "db:seed-demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo.mjs",
+    "cf:build": "WORKERS_BUILD=1 opennextjs-cloudflare build",
+    "cf:preview": "npm run cf:build && wrangler dev",
+    "cf:deploy": "opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@electric-sql/pglite": "^0.6.3",
+    "@opennextjs/cloudflare": "^1.21.0",
     "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
@@ -43,7 +47,8 @@
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   },
   "description": "Open-source OKR and KPI platform: strategy and execution in one place",
   "license": "Apache-2.0",

@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
@@ -12,6 +13,10 @@ import * as schema from "./schema";
  * The database. With DATABASE_URL set to a postgres:// address it uses that
  * PostgreSQL server. Without it, it runs PGlite (PostgreSQL compiled to
  * WebAssembly) on files in ./data/pglite, so a laptop needs no database server.
+ *
+ * On Cloudflare Workers a connection cannot outlive the request that opened
+ * it, so there each request gets its own small client, closed when the request
+ * is done (the runtime closes its socket then). Workers always need DATABASE_URL; PGlite is not available there.
  */
 
 type Database = ReturnType<typeof drizzlePostgres<typeof schema>>;
@@ -36,7 +41,27 @@ export function databaseUrl(): string | null {
 
 export const pgliteDir = () => process.env.PGLITE_DIR?.trim() || "./data/pglite";
 
+/** True when running on Cloudflare Workers (the workerd runtime). */
+export const onWorkers = () => globalThis.navigator?.userAgent === "Cloudflare-Workers";
+
+// One client per request on Workers, keyed by the request's execution context.
+const perRequest = new WeakMap<object, Connection>();
+
+function connectOnWorkers(): Connection {
+  const { ctx } = getCloudflareContext();
+  const existing = perRequest.get(ctx);
+  if (existing) return existing;
+  const url = databaseUrl();
+  if (!url) throw new Error("DATABASE_URL must be set on Cloudflare Workers.");
+  // prepare: false keeps it working through poolers such as Neon's and Hyperdrive.
+  const client = postgres(url, { max: 1, prepare: false, fetch_types: false });
+  const connection: Connection = { db: drizzlePostgres(client, { schema }), kind: "postgres" };
+  perRequest.set(ctx, connection);
+  return connection;
+}
+
 function connect(): Connection {
+  if (onWorkers()) return connectOnWorkers();
   const existing = store[KEY];
   if (existing) return existing;
 

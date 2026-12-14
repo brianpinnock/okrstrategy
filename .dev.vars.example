@@ -1,0 +1,6 @@
+# For `npm run cf:preview` (the Cloudflare Workers build run locally by Wrangler).
+# Copy to .dev.vars. Workers need a PostgreSQL server: PGlite is not available there.
+DATABASE_URL=postgres://user:password@127.0.0.1:5432/okrstrategy
+BETTER_AUTH_SECRET=replace-me-with-a-long-random-string
+BETTER_AUTH_URL=http://localhost:8787
+XAI_API_KEY=

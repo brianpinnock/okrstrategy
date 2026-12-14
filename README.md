@@ -167,6 +167,34 @@ Drafts send only the goal you type and the quarter to xAI. Each person can reque
 
 Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET` in `.env.local` to a long random value (`openssl rand -base64 32`).
 
+## Hosting on Cloudflare Workers
+
+The app can run on [Cloudflare Workers](https://developers.cloudflare.com/workers/) through the [OpenNext adapter](https://opennext.js.org/cloudflare), with its data in a hosted PostgreSQL database such as [Neon](https://neon.com). The built-in database (PGlite) is not available on Workers.
+
+Two differences from the other ways of running it:
+
+- **Pages are rendered on every request.** Workers can't yet run Next.js Cache Components, so the Workers build turns them off (`WORKERS_BUILD=1`). The app doesn't rely on them, so everything works the same, just without pre-rendered page shells.
+- **Migrations run before each deploy,** not when the app starts, because Workers can't read the `drizzle` folder.
+
+**Cost.** The free Workers plan allows 100,000 requests a day, but only 10 ms of CPU time per request, which busy pages may exceed; the paid plan (US$5 a month) lifts that. The app is about 2.4 MB compressed, under the free plan's 3 MB limit. Neon's free plan includes 1 GB of storage.
+
+**Set-up** (once):
+
+1. Create a PostgreSQL database (for example a free Neon project) and copy its connection string.
+2. In Cloudflare, create an API token with **Account > Workers Scripts > Edit**, limited to your account.
+3. In the GitHub repository, under Settings > Secrets and variables > Actions, add these secrets:
+   - `CLOUDFLARE_API_TOKEN`
+   - `CLOUDFLARE_ACCOUNT_ID`
+   - `DATABASE_URL`: the connection string
+   - `BETTER_AUTH_SECRET`: `openssl rand -base64 32`
+   - `XAI_API_KEY` (optional, for the Grok features)
+4. Add a variable `BETTER_AUTH_URL` with the address the app will have, for example `https://okrstrategy.<your-subdomain>.workers.dev`.
+5. Run the **Deploy to Cloudflare Workers** workflow, or push to `main`. It migrates the database, builds, deploys, and checks `/api/health`.
+
+The workflow skips itself until those secrets and the variable are set.
+
+To try the Workers build on your own machine, copy `.dev.vars.example` to `.dev.vars`, point `DATABASE_URL` at a PostgreSQL server, and run `npm run cf:preview` (it serves on port 8787).
+
 ## Useful commands
 
 | Command | What it does |
@@ -179,6 +207,8 @@ Before running it anywhere other than your own machine, set `BETTER_AUTH_SECRET`
 | `npm run db:migrate` | Apply migrations (the app also does this when it starts; stop it first when using the built-in database) |
 | `npm run db:seed-demo -- <email>` | Fill that person's empty workspace with the demo business |
 | `npm run db:import-sqlite -- <file>` | Copy data from a SQLite database used by versions before 0.2 |
+| `npm run cf:build` | Build the app for Cloudflare Workers |
+| `npm run cf:preview` | Build for Workers and run it locally with Wrangler |
 
 ## Roadmap
 

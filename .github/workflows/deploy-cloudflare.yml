@@ -1,0 +1,84 @@
+name: Deploy to Cloudflare Workers
+
+# Publishes the app to Cloudflare Workers after every push to main, and on demand.
+# Does nothing until the repository has the secrets listed in README.md,
+# "Hosting on Cloudflare Workers", so forks and fresh clones are unaffected.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+      BETTER_AUTH_URL: ${{ vars.BETTER_AUTH_URL }}
+    steps:
+      - name: Check the setup
+        id: ready
+        run: |
+          missing=""
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Skipping the Cloudflare deploy. Not set yet:$missing"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        if: steps.ready.outputs.ok == 'true'
+
+      # Workers can't read the migrations folder, so the database is brought up to date here first.
+      - name: Migrate the database
+        if: steps.ready.outputs.ok == 'true'
+        run: npm run db:migrate
+
+      - name: Build for Workers
+        if: steps.ready.outputs.ok == 'true'
+        run: npm run cf:build
+
+      - name: Deploy
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          secrets="$RUNNER_TEMP/worker-secrets.json"
+          node -e '
+            const keys = ["DATABASE_URL", "BETTER_AUTH_SECRET", "XAI_API_KEY"];
+            const out = Object.fromEntries(keys.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+            require("fs").writeFileSync(process.argv[1], JSON.stringify(out), { mode: 0o600 });
+          ' "$secrets"
+          npx wrangler deploy --secrets-file "$secrets" --var "BETTER_AUTH_URL:$BETTER_AUTH_URL"
+          rm -f "$secrets"
+
+      - name: Check the live site
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$BETTER_AUTH_URL/api/health"; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::$BETTER_AUTH_URL/api/health did not answer"
+          exit 1

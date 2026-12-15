@@ -4,8 +4,10 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
+import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import { migrate as migratePostgres } from "drizzle-orm/postgres-js/migrator";
+import { Pool } from "pg";
 import postgres from "postgres";
 import * as schema from "./schema";
 
@@ -17,6 +19,8 @@ import * as schema from "./schema";
  * On Cloudflare Workers a connection cannot outlive the request that opened
  * it, so there each request gets its own small client, closed when the request
  * is done (the runtime closes its socket then). Workers always need DATABASE_URL; PGlite is not available there.
+ * Workers use the pg driver, which Cloudflare supports: postgres.js fails there
+ * when it switches the connection to TLS, as Neon and most hosts require.
  */
 
 type Database = ReturnType<typeof drizzlePostgres<typeof schema>>;
@@ -53,9 +57,11 @@ function connectOnWorkers(): Connection {
   if (existing) return existing;
   const url = databaseUrl();
   if (!url) throw new Error("DATABASE_URL must be set on Cloudflare Workers.");
-  // prepare: false keeps it working through poolers such as Neon's and Hyperdrive.
-  const client = postgres(url, { max: 1, prepare: false, fetch_types: false });
-  const connection: Connection = { db: drizzlePostgres(client, { schema }), kind: "postgres" };
+  // One connection, made when the first query runs. pg reads sslmode from the address.
+  const pool = new Pool({ connectionString: url, max: 1 });
+  // Both drivers expose the same query builder; only the raw result type differs.
+  const db = drizzleNodePg(pool, { schema }) as unknown as Database;
+  const connection: Connection = { db, kind: "postgres" };
   perRequest.set(ctx, connection);
   return connection;
 }

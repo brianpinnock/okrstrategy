@@ -61,6 +61,20 @@ jobs:
         if: steps.ready.outputs.ok == 'true'
         run: npm run cf:build
 
+      # By default a Worker runs in the data centre nearest each visitor, so every
+      # query crosses the world to the database, and a page makes several. This
+      # runs the Worker next to the database instead: one long trip per page.
+      - name: Place the Worker next to the database
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { hostname, port } = new URL(process.env.DATABASE_URL);
+            const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
+            config.placement = { mode: "targeted", host: `${hostname}:${port || 5432}` };
+            fs.writeFileSync("wrangler.jsonc", JSON.stringify(config, null, 2));
+          '
+
       - name: Deploy
         if: steps.ready.outputs.ok == 'true'
         run: |

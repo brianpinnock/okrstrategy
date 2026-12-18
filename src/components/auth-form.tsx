@@ -49,7 +49,9 @@ export function AuthForm({ mode, next }: { mode: "sign-in" | "sign-up"; next?: s
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit} className="grid gap-4">
+        {/* method="post": submitted before the page's script loads, a plain GET
+            would put the password in the address bar, history and server logs. */}
+        <form method="post" onSubmit={submit} className="grid gap-4">
           {signUp && <Field name="name" label="Name" autoComplete="name" required />}
           <Field name="email" label="Email" type="email" autoComplete="email" required />
           <Field

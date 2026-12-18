@@ -175,6 +175,7 @@ Two differences from the other ways of running it:
 
 - **Pages are rendered on every request.** Workers can't yet run Next.js Cache Components, so the Workers build turns them off (`WORKERS_BUILD=1`). The app doesn't rely on them, so everything works the same, just without pre-rendered page shells.
 - **Migrations run before each deploy,** not when the app starts, because Workers can't read the `drizzle` folder.
+- **The Worker runs next to the database.** The deploy workflow sets the Worker's [placement](https://developers.cloudflare.com/workers/configuration/placement/) to the host in `DATABASE_URL`, so the several queries behind each page make short trips instead of crossing the world. If you deploy by hand, add `"placement": { "mode": "targeted", "host": "<database host>:5432" }` to `wrangler.jsonc`.
 
 **Cost.** The free Workers plan allows 100,000 requests a day, but only 10 ms of CPU time per request, which busy pages may exceed; the paid plan (US$5 a month) lifts that. The app is about 2.4 MB compressed, under the free plan's 3 MB limit. Neon's free plan includes 1 GB of storage.
 

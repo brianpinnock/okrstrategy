@@ -9,6 +9,7 @@ import {
   acceptInviteAction,
   createInviteAction,
   createWorkspaceAction,
+  deleteAccountAction,
   removeMemberAction,
   renameWorkspaceAction,
   setRoleAction,
@@ -159,6 +160,45 @@ export function AcceptInviteForm({ token, workspaceName }: { token: string; work
       <Button type="submit" disabled={pending}>
         {pending ? "Joining…" : `Join ${workspaceName}`}
       </Button>
+      {state.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {state.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function DeleteAccountForm() {
+  const [state, action, pending] = useActionState<FormState, FormData>(deleteAccountAction, {});
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return (
+      <div>
+        <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>
+          Delete my account…
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form action={action} className="grid max-w-sm gap-3">
+      <Field
+        name="password"
+        label="Your password, to confirm"
+        type="password"
+        autoComplete="current-password"
+        errors={state.fieldErrors?.password}
+        required
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" variant="destructive" disabled={pending}>
+          {pending ? "Deleting…" : "Delete my account for good"}
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setConfirming(false)} disabled={pending}>
+          Cancel
+        </Button>
+      </div>
       {state.error && (
         <p role="alert" className="text-sm text-destructive">
           {state.error}

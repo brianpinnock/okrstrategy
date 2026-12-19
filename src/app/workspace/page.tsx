@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   CopyLink,
+  DeleteAccountForm,
   InviteForm,
   NewWorkspaceForm,
   RemoveMemberForm,
@@ -14,7 +15,7 @@ import {
 } from "@/components/workspace-forms";
 import { INVITE_DAYS, type Role, canAssign, canManage, roleHint, roleLabel } from "@/lib/roles";
 import { requireCurrent } from "@/lib/session";
-import { listMembers, openInvites } from "@/lib/workspace-data";
+import { accountDeletionPlan, listMembers, openInvites } from "@/lib/workspace-data";
 import { revokeInviteAction, switchWorkspaceAction } from "./actions";
 
 export const metadata: Metadata = { title: "Workspace" };
@@ -43,10 +44,11 @@ async function origin() {
 async function Workspace() {
   const c = await requireCurrent();
   const manage = canManage(c.role);
-  const [members, invites, base] = await Promise.all([
+  const [members, invites, base, deletion] = await Promise.all([
     listMembers(c.workspaceId),
     manage ? openInvites(c.workspaceId) : [],
     origin(),
+    accountDeletionPlan(c.userId),
   ]);
   const others = c.workspaces.filter((w) => w.workspaceId !== c.workspaceId);
 
@@ -178,6 +180,40 @@ async function Workspace() {
             </ul>
           )}
           <NewWorkspaceForm />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Your account</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Signed in as {c.email}. Deleting your account can&apos;t be undone.
+          </p>
+        </CardHeader>
+        <CardContent className="grid gap-4 text-sm">
+          <ul className="grid list-disc gap-1.5 pl-5">
+            {deletion.deleteWorkspaces.map((w) => (
+              <li key={w.workspaceId}>
+                <span className="font-medium">{w.name}</span> is deleted with everything in it, because
+                no one else is in it.
+              </li>
+            ))}
+            {deletion.handOver.map((w) => (
+              <li key={w.workspaceId}>
+                In <span className="font-medium">{w.name}</span>, the objectives, KPIs and strategy you own
+                pass to {w.toName}. Your check-ins and KPI readings stay, without your name.
+              </li>
+            ))}
+            <li>Your weekly plans, your name, email address and password are deleted.</li>
+          </ul>
+          {deletion.blocked.length > 0 ? (
+            <p role="alert" className="text-destructive">
+              You&apos;re the only owner of {deletion.blocked.map((w) => w.name).join(", ")}. Before you
+              can delete your account, make someone else an owner there, or remove the other people.
+            </p>
+          ) : (
+            <DeleteAccountForm />
+          )}
         </CardContent>
       </Card>
     </>

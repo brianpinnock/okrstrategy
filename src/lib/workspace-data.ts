@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   action,
@@ -37,6 +37,25 @@ export async function createWorkspace(userId: string, name: string) {
     const [row] = await tx.insert(workspace).values({ name }).returning({ id: workspace.id });
     await tx.insert(member).values({ workspaceId: row.id, userId, role: "owner" });
     return row.id;
+  });
+}
+
+/** Namespace for the advisory lock below, so it can't collide with other locks. */
+const PERSONAL_WORKSPACE_LOCK = 1;
+
+/**
+ * Gives someone who belongs to no workspace a personal one. Right after sign-up
+ * the page and the header both ask at once, and each used to make one, so new
+ * accounts could get two. A lock per person makes the second ask wait, then
+ * find the first one's workspace.
+ */
+export async function ensurePersonalWorkspace(userId: string, name: string) {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${PERSONAL_WORKSPACE_LOCK}, hashtext(${userId}))`);
+    const existing = await tx.query.member.findFirst({ where: eq(member.userId, userId), columns: { id: true } });
+    if (existing) return;
+    const [row] = await tx.insert(workspace).values({ name }).returning({ id: workspace.id });
+    await tx.insert(member).values({ workspaceId: row.id, userId, role: "owner" });
   });
 }
 

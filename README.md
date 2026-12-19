@@ -195,6 +195,16 @@ Two differences from the other ways of running it:
 
 The workflow skips itself until those secrets and the variable are set.
 
+**Faster database connections with Hyperdrive (optional).** Without it, every request opens a new connection to the database, which takes about a second before the first query. [Hyperdrive](https://developers.cloudflare.com/hyperdrive/) keeps connections open so requests can reuse them. It is included in the Workers plans. To turn it on:
+
+1. In the Cloudflare dashboard, go to **Storage & databases > Hyperdrive** and choose **Create configuration**.
+2. Paste the same connection string as `DATABASE_URL`. With Neon, use the direct one, not the `-pooler` address.
+3. **Turn caching off.** Hyperdrive caches query results by default, which would show pages from before your latest change.
+4. Copy the configuration's ID and add it in GitHub as a variable named `HYPERDRIVE_ID`, next to `BETTER_AUTH_URL`.
+5. Run the **Deploy to Cloudflare Workers** workflow. To stop using Hyperdrive, delete the variable and deploy again.
+
+Migrations still connect with `DATABASE_URL` directly.
+
 To try the Workers build on your own machine, copy `.dev.vars.example` to `.dev.vars`, point `DATABASE_URL` at a PostgreSQL server, and run `npm run cf:preview` (it serves on port 8787).
 
 ## Useful commands

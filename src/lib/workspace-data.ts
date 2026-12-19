@@ -1,10 +1,26 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { action, invite, member, user, weekReview, workspace } from "@/db/schema";
+import {
+  action,
+  coreValue,
+  focusOverride,
+  invite,
+  kpi,
+  member,
+  objective,
+  strategyElement,
+  user,
+  weekReview,
+  workspace,
+} from "@/db/schema";
+import { type DeletionPlan, planAccountDeletion } from "@/lib/account";
 import type { Role } from "@/lib/roles";
 import { INVITE_DAYS } from "@/lib/roles";
+
+type Db = typeof db;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Workspaces a person belongs to, oldest first. */
 export async function memberships(userId: string) {
@@ -162,4 +178,58 @@ export async function acceptInvite(token: string, userId: string): Promise<Accep
       .where(eq(invite.id, row.id));
   });
   return { ok: true, workspaceId: row.workspaceId };
+}
+
+/* ---------- Deleting an account ---------- */
+
+async function deletionPlanWith(q: Db | Tx, userId: string): Promise<DeletionPlan> {
+  const mine = await q.select({ workspaceId: member.workspaceId }).from(member).where(eq(member.userId, userId));
+  const ids = mine.map((m) => m.workspaceId);
+  if (ids.length === 0) return planAccountDeletion([]);
+  const [workspaces, others] = await Promise.all([
+    q.select({ id: workspace.id, name: workspace.name }).from(workspace).where(inArray(workspace.id, ids)),
+    q
+      .select({ workspaceId: member.workspaceId, userId: user.id, name: user.name, role: member.role })
+      .from(member)
+      .innerJoin(user, eq(member.userId, user.id))
+      .where(and(inArray(member.workspaceId, ids), ne(member.userId, userId)))
+      .orderBy(asc(member.createdAt)),
+  ]);
+  return planAccountDeletion(
+    workspaces.map((w) => ({
+      workspaceId: w.id,
+      name: w.name,
+      others: others.filter((o) => o.workspaceId === w.id),
+    })),
+  );
+}
+
+/** What deleting this person's account would do to each of their workspaces. */
+export function accountDeletionPlan(userId: string) {
+  return deletionPlanWith(db, userId);
+}
+
+/**
+ * Deletes an account. Workspaces only they are in go with it. In shared ones,
+ * what they own passes to another owner, and their check-ins and KPI readings
+ * stay without an author; their weekly plans, memberships and sessions go.
+ * Refused, changing nothing, while they are the only owner of a shared workspace.
+ */
+export async function deleteAccount(userId: string): Promise<{ ok: true } | { ok: false; blocked: string[] }> {
+  return db.transaction(async (tx) => {
+    const plan = await deletionPlanWith(tx, userId);
+    if (plan.blocked.length > 0) return { ok: false, blocked: plan.blocked.map((w) => w.name) };
+    for (const h of plan.handOver) {
+      for (const table of [objective, coreValue, strategyElement, kpi, focusOverride]) {
+        await tx
+          .update(table)
+          .set({ ownerId: h.toUserId })
+          .where(and(eq(table.workspaceId, h.workspaceId), eq(table.ownerId, userId)));
+      }
+    }
+    const solo = plan.deleteWorkspaces.map((w) => w.workspaceId);
+    if (solo.length > 0) await tx.delete(workspace).where(inArray(workspace.id, solo));
+    await tx.delete(user).where(eq(user.id, userId));
+    return { ok: true };
+  });
 }

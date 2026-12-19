@@ -444,9 +444,8 @@ export const kpiReading = pgTable(
     kpiId: text("kpi_id")
       .notNull()
       .references(() => kpi.id, { onDelete: "cascade" }),
-    authorId: text("author_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    /** Empty once the author's account is deleted: the record stays with the workspace. */
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
     /** The date the value applies to, "YYYY-MM-DD". */
     readOn: text("read_on").notNull(),
     value: doublePrecision("value").notNull(),
@@ -566,9 +565,8 @@ export const checkIn = pgTable(
     keyResultId: text("key_result_id")
       .notNull()
       .references(() => keyResult.id, { onDelete: "cascade" }),
-    authorId: text("author_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    /** Empty once the author's account is deleted: the record stays with the workspace. */
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
     value: doublePrecision("value").notNull(),
     /** How confident the owner is of hitting the target, 1 (low) to 10 (high). */
     confidence: integer("confidence").notNull(),

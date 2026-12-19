@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/app/objectives/actions";
+import { auth } from "@/lib/auth";
 import { type Role, canAssign, canManage } from "@/lib/roles";
 import { WORKSPACE_COOKIE, getCurrent, getCurrentUser } from "@/lib/session";
 import * as ws from "@/lib/workspace-data";
@@ -127,4 +128,28 @@ export async function acceptInviteAction(_prev: FormState, formData: FormData): 
   await rememberWorkspace(result.workspaceId);
   refreshAll();
   redirect("/dashboard");
+}
+
+/** Deletes the signed-in person's account, after they confirm their password. */
+export async function deleteAccountAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/sign-in");
+  const password = String(formData.get("password") ?? "");
+  if (!password) return { fieldErrors: { password: ["Enter your password to confirm"] } };
+  const requestHeaders = await headers();
+  try {
+    await auth.api.verifyPassword({ body: { password }, headers: requestHeaders });
+  } catch {
+    return { fieldErrors: { password: ["That password isn't right"] } };
+  }
+  const result = await ws.deleteAccount(user.id);
+  if (!result.ok) {
+    return {
+      error: `You're the only owner of ${result.blocked.join(", ")}. Make someone else an owner first, or remove the other people.`,
+    };
+  }
+  // The session went with the account; this clears its cookie.
+  await auth.api.signOut({ headers: requestHeaders }).catch(() => {});
+  (await cookies()).delete(WORKSPACE_COOKIE);
+  redirect("/");
 }

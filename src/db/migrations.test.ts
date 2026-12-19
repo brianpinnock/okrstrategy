@@ -87,7 +87,16 @@ describe("migrations", () => {
     // A strategy version outlives the person who saved it, and goes with its workspace.
     await db.insert(schema.user).values({ id: "u2", name: "Lee", email: "lee@example.test" });
     await db.insert(schema.strategySnapshot).values({ id: "s1", workspaceId: "w1", label: "Plan", content: "{\"version\":1}", createdById: "u2" });
+    // Lee's check-ins and KPI readings stay when Lee's account is deleted, without an author.
+    await db.insert(schema.keyResult).values({ id: "k1", objectiveId: "o1", title: "Calls", targetValue: 10 });
+    await db.insert(schema.checkIn).values({ keyResultId: "k1", authorId: "u2", value: 3, confidence: 7 });
+    await db.insert(schema.kpi).values({ id: "m1", workspaceId: "w1", ownerId: "u1", name: "NPS", direction: "up", frequency: "monthly" });
+    await db.insert(schema.kpiReading).values({ kpiId: "m1", authorId: "u2", readOn: "2027-01-31", value: 40 });
     await db.delete(schema.user).where(sql`id = 'u2'`);
+    const [checkIn] = await db.select().from(schema.checkIn);
+    expect(checkIn.authorId).toBeNull();
+    const [reading] = await db.select().from(schema.kpiReading);
+    expect(reading.authorId).toBeNull();
     const [version] = await db.select().from(schema.strategySnapshot);
     expect(version.createdById).toBeNull();
     expect(version.kind).toBe("manual");

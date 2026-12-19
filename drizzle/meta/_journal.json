@@ -50,6 +50,13 @@
       "when": 1797051171340,
       "tag": "0006_strategy_history",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797679293586,
+      "tag": "0007_keep_records_of_deleted_accounts",
+      "breakpoints": true
     }
   ]
 }

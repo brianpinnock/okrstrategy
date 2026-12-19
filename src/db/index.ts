@@ -18,7 +18,8 @@ import * as schema from "./schema";
  *
  * On Cloudflare Workers a connection cannot outlive the request that opened
  * it, so there each request gets its own small client, closed when the request
- * is done (the runtime closes its socket then). Workers always need DATABASE_URL; PGlite is not available there.
+ * is done (the runtime closes its socket then). It goes through Hyperdrive
+ * when the Worker has a HYPERDRIVE binding. Workers always need DATABASE_URL; PGlite is not available there.
  * Workers use the pg driver, which Cloudflare supports: postgres.js fails there
  * when it switches the connection to TLS, as Neon and most hosts require.
  */
@@ -52,10 +53,14 @@ export const onWorkers = () => globalThis.navigator?.userAgent === "Cloudflare-W
 const perRequest = new WeakMap<object, Connection>();
 
 function connectOnWorkers(): Connection {
-  const { ctx } = getCloudflareContext();
+  const { env, ctx } = getCloudflareContext();
   const existing = perRequest.get(ctx);
   if (existing) return existing;
-  const url = databaseUrl();
+  // With a Hyperdrive binding, connect through it: Hyperdrive keeps warm
+  // connections next to the database, so a request skips the TCP, TLS and
+  // login round trips that otherwise cost about a second. Without one, connect directly.
+  const hyperdrive = (env as { HYPERDRIVE?: { connectionString: string } }).HYPERDRIVE;
+  const url = hyperdrive?.connectionString ?? databaseUrl();
   if (!url) throw new Error("DATABASE_URL must be set on Cloudflare Workers.");
   // One connection, made when the first query runs. pg reads sslmode from the address.
   const pool = new Pool({ connectionString: url, max: 1 });

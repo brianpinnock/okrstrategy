@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Role } from "@/lib/roles";
 import type { Scope } from "@/lib/scope";
-import { createWorkspace, memberships } from "@/lib/workspace-data";
+import { ensurePersonalWorkspace, memberships } from "@/lib/workspace-data";
 import { auth } from "./auth";
 
 export type CurrentUser = { id: string; name: string; email: string };
@@ -43,7 +43,7 @@ export async function getCurrent(): Promise<Current | null> {
   if (!user) return null;
   let workspaces = await memberships(user.id);
   if (workspaces.length === 0) {
-    await createWorkspace(user.id, `${user.name}’s workspace`);
+    await ensurePersonalWorkspace(user.id, `${user.name}’s workspace`);
     workspaces = await memberships(user.id);
   }
   const picked = (await cookies()).get(WORKSPACE_COOKIE)?.value;
